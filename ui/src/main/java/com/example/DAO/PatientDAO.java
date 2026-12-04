@@ -13,15 +13,7 @@ import java.sql.*;
 public class PatientDAO {
     // CREATE
     public static boolean insert(PatientModel patient) {
-        BigDecimal maxValue = QuiDinhDAO.getGiaTri("MAX_PATIENT_PER_DAY");
-        int maxPatientsPerDay = (maxValue != null) ? maxValue.intValue() : 50;
-        // Đếm số bệnh nhân đã có lịch hẹn trong ngày hôm nay
-        FilterDate filter = FilterDate.fromLocalDate(LocalDate.now()); // mode: "Ngày"
-        int currentCount = HenKhamBenhDAO.countDistinctPatientsByDate(filter);
-        if (currentCount >= maxPatientsPerDay) {
-            System.err.println("Đã đạt số lượng bệnh nhân tối đa trong ngày.");
-            return false;
-        }
+        // QD1 (toi da N benh nhan/ngay) duoc kiem tra khi them vao danh sach kham: AppointmentService.
         String[] nameParts = patient.getHoTen().split(" ", 2);
         String ho = nameParts.length > 1 ? nameParts[0] : "";
         String ten = nameParts.length > 1 ? nameParts[1] : nameParts[0];

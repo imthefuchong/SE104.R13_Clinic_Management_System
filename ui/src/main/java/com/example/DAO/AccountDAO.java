@@ -2,6 +2,7 @@ package com.example.DAO;
 
 import com.example.model.AccountModel;
 import com.example.utils.DatabaseConnector;
+import com.example.utils.PasswordUtil;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -78,7 +79,7 @@ public class AccountDAO {
         try (Connection connection = connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, username);
-            statement.setString(2, password);
+            statement.setString(2, PasswordUtil.hashIfNeeded(password));
             statement.setString(3, roleId);
             statement.setString(4, status);
             statement.setString(5, employeeId);
@@ -105,7 +106,7 @@ public class AccountDAO {
         String sql = "UPDATE NhanVien SET MatKhau = ? WHERE MaNhanVien = ? AND TenDangNhap IS NOT NULL";
         try (Connection connection = connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, password);
+            statement.setString(1, PasswordUtil.hashIfNeeded(password));
             statement.setString(2, employeeId);
             return statement.executeUpdate() == 1;
         }
@@ -118,6 +119,39 @@ public class AccountDAO {
             statement.setString(1, status);
             statement.setString(2, employeeId);
             return statement.executeUpdate() == 1;
+        }
+    }
+
+    /**
+     * UC02 - Kiem tra dang nhap. Tra ve tai khoan neu ten dang nhap va mat khau
+     * (da ma hoa) dung, nguoc lai tra ve null. Trang thai khoa do noi goi kiem tra.
+     */
+    public static AccountModel authenticate(String username, String password) throws SQLException {
+        String sql = """
+                SELECT TenDangNhap, MaNhanVien, Ho, Ten, RoleID, TrangThaiTaiKhoan
+                FROM NhanVien
+                WHERE TenDangNhap = ? AND MatKhau = ?
+                """;
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, username);
+            statement.setString(2, PasswordUtil.hash(password));
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return null;
+                }
+                String firstName = resultSet.getString("Ho");
+                String lastName = resultSet.getString("Ten");
+                return new AccountModel(
+                        resultSet.getString("TenDangNhap"),
+                        resultSet.getString("MaNhanVien"),
+                        ((firstName == null ? "" : firstName) + " "
+                                + (lastName == null ? "" : lastName)).trim(),
+                        resultSet.getString("RoleID"),
+                        resultSet.getString("TrangThaiTaiKhoan"),
+                        true
+                );
+            }
         }
     }
 

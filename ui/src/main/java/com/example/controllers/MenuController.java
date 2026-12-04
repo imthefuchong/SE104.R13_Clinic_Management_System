@@ -39,6 +39,37 @@ public class MenuController {
 
     private HBox currentActiveItem;
 
+    /**
+     * UC02 - Chi hien cac chuc nang phu hop voi vai tro (theo bang tac nhan cua bao cao):
+     * UC01/UC12: Admin; UC03/UC04/UC05/UC07: Admin, Quan ly; UC08: Admin, Y ta (them Bac si de
+     * bac si mo duoc phieu kham tu danh sach); UC10: Admin, Bac si, Y ta; UC06/UC14: moi vai tro.
+     */
+    private void applyRolePermissions(com.example.model.Role role) {
+        boolean admin = role == com.example.model.Role.ADMIN;
+        boolean manager = role == com.example.model.Role.MANAGER;
+        boolean doctor = role == com.example.model.Role.DOCTOR;
+        boolean nurse = role == com.example.model.Role.NURSE;
+
+        setMenuItemVisible(btnDashboard, role != null);
+        setMenuItemVisible(btnPatients, admin || manager || doctor || nurse);
+        setMenuItemVisible(btnAppointment, admin || nurse || doctor);
+        setMenuItemVisible(btnMedicalReport, admin || doctor || nurse);
+        setMenuItemVisible(btnMedicine, admin || manager);
+        setMenuItemVisible(btnStaff, admin || manager);
+        setMenuItemVisible(btnDutySchedule, admin || manager);
+        setMenuItemVisible(btnAnalytics, admin || manager);
+        setMenuItemVisible(btnAccounts, admin);
+        setMenuItemVisible(btnRules, admin);
+        setMenuItemVisible(btnMyprofile, role != null);
+    }
+
+    private void setMenuItemVisible(HBox item, boolean visible) {
+        if (item != null) {
+            item.setVisible(visible);
+            item.setManaged(visible);
+        }
+    }
+
     @FXML
     private void initialize() {
         if (lblHeaderTitle != null) {
@@ -73,6 +104,8 @@ public class MenuController {
         );
 
         setItemText(btnLogout, "Đăng xuất");
+
+        applyRolePermissions(userContext.getRole());
 
         btnDashboard.setOnMouseClicked(
                 event -> openDashboard()

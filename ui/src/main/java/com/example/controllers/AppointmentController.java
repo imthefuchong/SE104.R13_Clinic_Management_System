@@ -1,5 +1,9 @@
 package com.example.controllers;
 
+import com.example.model.AppointmentRow;
+import com.example.model.Role;
+import com.example.model.UserContext;
+import com.example.service.AppointmentService;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
@@ -22,7 +26,6 @@ import javafx.stage.Stage;
 
 import java.net.URL;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.function.Function;
 
 public class AppointmentController {
@@ -30,27 +33,31 @@ public class AppointmentController {
     @FXML private Label lblExamDate;
 
     @FXML
-    private TableView<DemoPatient> tblAppointments;
+    private TableView<AppointmentRow> tblAppointments;
 
-    @FXML private TableColumn<DemoPatient, String> colOrder;
-    @FXML private TableColumn<DemoPatient, String> colPatientId;
-    @FXML private TableColumn<DemoPatient, String> colFullName;
-    @FXML private TableColumn<DemoPatient, String> colGender;
-    @FXML private TableColumn<DemoPatient, String> colBirthYear;
-    @FXML private TableColumn<DemoPatient, String> colAddress;
-    @FXML private TableColumn<DemoPatient, String> colStatus;
+    @FXML private TableColumn<AppointmentRow, String> colOrder;
+    @FXML private TableColumn<AppointmentRow, String> colPatientId;
+    @FXML private TableColumn<AppointmentRow, String> colFullName;
+    @FXML private TableColumn<AppointmentRow, String> colGender;
+    @FXML private TableColumn<AppointmentRow, String> colBirthYear;
+    @FXML private TableColumn<AppointmentRow, String> colAddress;
+    @FXML private TableColumn<AppointmentRow, String> colStatus;
 
-    private LocalDate examDate = LocalDate.of(2025, 7, 8);
+    private LocalDate examDate = LocalDate.now();
 
     @FXML
     private void initialize() {
-        configureColumn(colOrder, DemoPatient::order);
-        configureColumn(colPatientId, DemoPatient::patientId);
-        configureColumn(colFullName, DemoPatient::fullName);
-        configureColumn(colGender, DemoPatient::gender);
-        configureColumn(colBirthYear, DemoPatient::birthYear);
-        configureColumn(colAddress, DemoPatient::address);
-        configureColumn(colStatus, DemoPatient::status);
+        colOrder.setCellValueFactory(cell ->
+                new ReadOnlyStringWrapper(String.valueOf(
+                        cell.getTableView().getItems().indexOf(cell.getValue()) + 1)));
+        colOrder.setSortable(false);
+        colOrder.setReorderable(false);
+        configureColumn(colPatientId, AppointmentRow::maBenhNhan);
+        configureColumn(colFullName, AppointmentRow::hoTen);
+        configureColumn(colGender, AppointmentRow::gioiTinh);
+        configureColumn(colBirthYear, AppointmentRow::namSinh);
+        configureColumn(colAddress, AppointmentRow::diaChi);
+        configureColumn(colStatus, AppointmentRow::status);
 
         configureStatusCells();
 
@@ -58,18 +65,13 @@ public class AppointmentController {
                 TableView.CONSTRAINED_RESIZE_POLICY
         );
 
-        tblAppointments.setItems(
-                FXCollections.observableArrayList(
-                        createDemoPatients()
-                )
-        );
-
+        refreshList();
         updateDateLabel();
     }
 
     private void configureColumn(
-            TableColumn<DemoPatient, String> column,
-            Function<DemoPatient, String> valueProvider
+            TableColumn<AppointmentRow, String> column,
+            Function<AppointmentRow, String> valueProvider
     ) {
         column.setCellValueFactory(cell ->
                 new ReadOnlyStringWrapper(
@@ -83,7 +85,7 @@ public class AppointmentController {
 
     private void configureStatusCells() {
         colStatus.setCellFactory(column ->
-                new TableCell<DemoPatient, String>() {
+                new TableCell<AppointmentRow, String>() {
 
                     private final Circle dot = new Circle(4);
                     private final Label label = new Label();
@@ -123,59 +125,11 @@ public class AppointmentController {
         );
     }
 
-    private List<DemoPatient> createDemoPatients() {
-        return List.of(
-                new DemoPatient(
-                        "1", "BN001", "Nguyễn Văn H",
-                        "Nam", "1985",
-                        "123 Nguyễn Văn Cừ, Hà Nội", "Đang chờ"
-                ),
-                new DemoPatient(
-                        "2", "BN002", "Trần Thị L",
-                        "Nữ", "1990",
-                        "45 Lê Lợi, Đà Nẵng", "Đang chờ"
-                ),
-                new DemoPatient(
-                        "3", "BN003", "Lê Văn J",
-                        "Nam", "1992",
-                        "78 Phạm Văn Đồng, Hà Nội", "Đã khám"
-                ),
-                new DemoPatient(
-                        "4", "BN004", "Phạm Thị K",
-                        "Nữ", "1991",
-                        "32 Trần Hưng Đạo, TP.HCM", "Đang chờ"
-                ),
-                new DemoPatient(
-                        "5", "BN005", "Hoàng Văn L",
-                        "Nam", "1988",
-                        "56 Nguyễn Huệ, Hà Nội", "Đã khám"
-                ),
-                new DemoPatient(
-                        "6", "BN006", "Võ Thị M",
-                        "Nữ", "1993",
-                        "12 Lý Thường Kiệt, Đà Nẵng", "Đang chờ"
-                ),
-                new DemoPatient(
-                        "7", "BN007", "Đặng Văn N",
-                        "Nam", "1990",
-                        "99 Hai Bà Trưng, Hà Nội", "Đang chờ"
-                ),
-                new DemoPatient(
-                        "8", "BN008", "Bùi Thị Q",
-                        "Nữ", "1994",
-                        "21 Nguyễn Trãi, TP.HCM", "Đã khám"
-                ),
-                new DemoPatient(
-                        "9", "BN009", "Ngô Văn P",
-                        "Nam", "1987",
-                        "66 Trần Phú, Đà Nẵng", "Đang chờ"
-                ),
-                new DemoPatient(
-                        "10", "BN010", "Đỗ Thị Q",
-                        "Nữ", "1995",
-                        "77 Nguyễn Văn Cừ, Hà Nội", "Đã khám"
-                )
-        );
+    /** Tai lai danh sach kham cua ngay dang xem tu co so du lieu. */
+    private void refreshList() {
+        tblAppointments.setItems(FXCollections.observableArrayList(
+                AppointmentService.getDailyList(examDate)));
+        tblAppointments.refresh();
     }
 
     public void setExamDate(LocalDate date) {
@@ -184,6 +138,9 @@ public class AppointmentController {
         }
 
         updateDateLabel();
+        if (tblAppointments != null) {
+            refreshList();
+        }
     }
 
     private void updateDateLabel() {
@@ -207,6 +164,10 @@ public class AppointmentController {
 
     @FXML
     private void handleAddPatient() {
+        if (!canEditList()) {
+            showMessage("Chỉ quản trị viên và y tá mới được lập danh sách khám.");
+            return;
+        }
         try {
             URL resource = getClass().getResource(
                     "/views/appointment_detail.fxml"
@@ -225,6 +186,7 @@ public class AppointmentController {
                     loader.getController();
 
             controller.setExamDate(examDate);
+            controller.setOnSaved(this::refreshList);
 
             ScrollPane scrollPane = new ScrollPane(root);
             scrollPane.setFitToWidth(true);
@@ -269,10 +231,34 @@ public class AppointmentController {
 
     @FXML
     private void handleRemovePatient() {
-        showMessage(
-                "Bản trình diễn giao diện: "
-                + "chưa xử lý bỏ bệnh nhân khỏi danh sách."
-        );
+        if (!canEditList()) {
+            showMessage("Chỉ quản trị viên và y tá mới được chỉnh sửa danh sách khám.");
+            return;
+        }
+        AppointmentRow selected = tblAppointments.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            showMessage("Vui lòng chọn một bệnh nhân trong danh sách.");
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Bỏ bệnh nhân " + selected.hoTen() + " khỏi danh sách khám?");
+        confirm.initOwner(tblAppointments.getScene().getWindow());
+        confirm.setHeaderText(null);
+        confirm.showAndWait().ifPresent(result -> {
+            if (result == javafx.scene.control.ButtonType.OK) {
+                String error = AppointmentService.removeFromDailyList(selected);
+                if (error != null) {
+                    showMessage(error);
+                }
+                refreshList();
+            }
+        });
+    }
+
+    /** UC08: quan tri vien va y ta duoc lap/chinh sua danh sach; bac si, quan ly chi xem. */
+    private boolean canEditList() {
+        Role role = UserContext.getInstance().getRole();
+        return role == Role.ADMIN || role == Role.NURSE;
     }
 
     private void showMessage(String message) {
@@ -287,16 +273,5 @@ public class AppointmentController {
         alert.setHeaderText(null);
         alert.setContentText(message);
         alert.showAndWait();
-    }
-
-    public record DemoPatient(
-            String order,
-            String patientId,
-            String fullName,
-            String gender,
-            String birthYear,
-            String address,
-            String status
-    ) {
     }
 }

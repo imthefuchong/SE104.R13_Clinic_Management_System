@@ -17,7 +17,7 @@ public class HenKhamBenhDAO {
         String sql = """
         SELECT h.MaKhamBenh, h.MaBenhNhan, h.LyDoKham, h.NgayKham, h.GioBatDau, h.GioKetThuc,
                h.MaBacSi,
-               b.HoTen, b.NgaySinh, b.SDT, b.GioiTinh
+               b.Ho, b.Ten, b.NgaySinh, b.SDT, b.GioiTinh
         FROM HenKhamBenh h
         JOIN BenhNhan b ON h.MaBenhNhan = b.MaBenhNhan
         WHERE h.MaKhamBenh = ?
@@ -39,7 +39,8 @@ public class HenKhamBenhDAO {
                 model.setGioKetThuc(rs.getTime("GioKetThuc").toLocalTime());
                 model.setMaBacSi(rs.getString("MaBacSi"));
 
-                model.setHoTen(rs.getString("HoTen"));
+                model.setHoTen(((rs.getString("Ho") == null ? "" : rs.getString("Ho")) + " "
+                        + (rs.getString("Ten") == null ? "" : rs.getString("Ten"))).trim());
                 model.setNgaySinh(rs.getDate("NgaySinh").toLocalDate());
                 model.setSoDienThoai(rs.getString("SDT"));
                 model.setGioiTinh(rs.getString("GioiTinh"));
@@ -278,4 +279,112 @@ public class HenKhamBenhDAO {
         }
     }
 
+
+    /** UC08 - Danh sach kham trong mot ngay, kem dia chi va trang thai (da co phieu kham hay chua). */
+    public static List<com.example.model.AppointmentRow> getRowsByDate(java.time.LocalDate date) {
+        String sql = """
+            SELECT h.MaKhamBenh, h.MaBenhNhan, b.Ho, b.Ten, b.GioiTinh, b.NgaySinh, b.DiaChi,
+                   EXISTS (SELECT 1 FROM PhieuKhamBenh p
+                           WHERE p.MaBenhNhan = h.MaBenhNhan
+                             AND DATE(p.NgayKham) = h.NgayKham) AS DaKham
+            FROM HenKhamBenh h
+            JOIN BenhNhan b ON h.MaBenhNhan = b.MaBenhNhan
+            WHERE h.NgayKham = ?
+            ORDER BY h.GioBatDau, h.MaKhamBenh
+        """;
+        List<com.example.model.AppointmentRow> rows = new ArrayList<>();
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setDate(1, Date.valueOf(date));
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    String ho = rs.getString("Ho");
+                    String ten = rs.getString("Ten");
+                    Date birth = rs.getDate("NgaySinh");
+                    rows.add(new com.example.model.AppointmentRow(
+                            rs.getString("MaKhamBenh"),
+                            rs.getString("MaBenhNhan"),
+                            ((ho == null ? "" : ho) + " " + (ten == null ? "" : ten)).trim(),
+                            rs.getString("GioiTinh"),
+                            birth == null ? "" : String.valueOf(birth.toLocalDate().getYear()),
+                            rs.getString("DiaChi") == null ? "" : rs.getString("DiaChi"),
+                            rs.getBoolean("DaKham")
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return rows;
+    }
+
+    /** Benh nhan da co lich kham trong ngay nay chua. */
+    public static boolean existsPatientOnDate(String maBenhNhan, java.time.LocalDate date) {
+        String sql = "SELECT 1 FROM HenKhamBenh WHERE MaBenhNhan = ? AND NgayKham = ?";
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maBenhNhan);
+            stmt.setDate(2, Date.valueOf(date));
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    /** Bac si truc trong ngay; neu khong co lich truc thi lay bac si dau tien dang hoat dong. */
+    public static String findDoctorForDate(java.time.LocalDate date) {
+        String onDuty = """
+            SELECT lt.MaBacSi FROM LichTruc lt
+            JOIN NhanVien nv ON nv.MaNhanVien = lt.MaBacSi
+            WHERE lt.NgayTruc = ? AND nv.RoleID = 'DOCTOR'
+            ORDER BY lt.MaLichTruc LIMIT 1
+        """;
+        String anyDoctor = """
+            SELECT MaNhanVien FROM NhanVien
+            WHERE RoleID = 'DOCTOR'
+              AND (TrangThaiTaiKhoan IS NULL OR TrangThaiTaiKhoan <> 'Đã khóa')
+            ORDER BY MaNhanVien LIMIT 1
+        """;
+        try (Connection conn = DatabaseConnector.connect()) {
+            try (PreparedStatement stmt = conn.prepareStatement(onDuty)) {
+                stmt.setDate(1, Date.valueOf(date));
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (rs.next()) {
+                        return rs.getString(1);
+                    }
+                }
+            }
+            try (PreparedStatement stmt = conn.prepareStatement(anyDoctor);
+                 ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getString(1);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    /** Co phieu kham cho luot kham nay chua (khong cho xoa luot kham da co phieu). */
+    public static boolean hasMedicalReport(String maKhamBenh) {
+        String sql = """
+            SELECT 1 FROM HenKhamBenh h JOIN PhieuKhamBenh p
+              ON p.MaBenhNhan = h.MaBenhNhan AND DATE(p.NgayKham) = h.NgayKham
+            WHERE h.MaKhamBenh = ?
+        """;
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maKhamBenh);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
 }
