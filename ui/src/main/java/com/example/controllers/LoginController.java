@@ -1,5 +1,9 @@
 package com.example.controllers;
 
+import com.example.DAO.AccountDAO;
+import com.example.model.AccountModel;
+import com.example.model.Role;
+import com.example.model.UserContext;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -16,6 +20,7 @@ import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.net.URL;
+import java.sql.SQLException;
 
 public class LoginController {
 
@@ -57,7 +62,57 @@ public class LoginController {
                 .bind(txtMatKhau.visibleProperty());
 
         btnDangNhap.setDefaultButton(true);
-        btnDangNhap.setOnAction(event -> openMainScreen());
+        btnDangNhap.setOnAction(event -> handleLogin());
+    }
+
+    /**
+     * UC02 - Dang nhap: kiem tra rong, kiem tra tai khoan/mat khau, kiem tra trang thai khoa,
+     * luu vai tro vao UserContext roi moi mo man hinh chinh.
+     */
+    private void handleLogin() {
+        hideMessage();
+
+        String username = txtTaiKhoan.getText() == null ? "" : txtTaiKhoan.getText().trim();
+        String password = txtMatKhau.getText() == null ? "" : txtMatKhau.getText();
+
+        if (username.isEmpty() || password.isEmpty()) {
+            showMessage("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
+            return;
+        }
+
+        AccountModel account;
+        try {
+            account = AccountDAO.authenticate(username, password);
+        } catch (SQLException exception) {
+            exception.printStackTrace();
+            showMessage("Không kết nối được cơ sở dữ liệu. Vui lòng thử lại sau.");
+            return;
+        }
+
+        if (account == null) {
+            showMessage("Sai tên đăng nhập hoặc mật khẩu.");
+            return;
+        }
+
+        if ("Đã khóa".equals(account.getStatus())) {
+            showMessage("Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.");
+            return;
+        }
+
+        Role role;
+        try {
+            role = Role.valueOf(account.getRoleId());
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            showMessage("Tài khoản chưa được phân quyền hợp lệ. Vui lòng liên hệ quản trị viên.");
+            return;
+        }
+
+        UserContext.getInstance().setUser(
+                account.getEmployeeId(),
+                account.getUsername(),
+                role
+        );
+        openMainScreen();
     }
 
     private void openMainScreen() {

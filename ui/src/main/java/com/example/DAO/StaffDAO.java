@@ -1,6 +1,7 @@
 package com.example.DAO;
 
 import com.example.utils.DatabaseConnector;
+import com.example.utils.PasswordUtil;
 import com.example.model.StaffModel;
 
 import java.sql.*;
@@ -28,7 +29,7 @@ public class StaffDAO {
             stmt.setString(9, staff.getAddress());
             stmt.setString(10, staff.getPhone());
             stmt.setString(11, staff.getEmail());
-            stmt.setString(12, staff.getPassword());
+            stmt.setString(12, PasswordUtil.hashIfNeeded(staff.getPassword()));
 
             return stmt.executeUpdate() > 0;
 
@@ -56,7 +57,7 @@ public class StaffDAO {
             stmt.setString(8, staff.getAddress());
             stmt.setString(9, staff.getPhone());
             stmt.setString(10, staff.getEmail());
-            stmt.setString(11, staff.getPassword());
+            stmt.setString(11, PasswordUtil.hashIfNeeded(staff.getPassword()));
             stmt.setString(12, staff.getId());
 
             return stmt.executeUpdate() > 0;
@@ -192,7 +193,7 @@ public class StaffDAO {
         }
         try (Connection conn = connection;
              PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, newPassword);
+            stmt.setString(1, PasswordUtil.hashIfNeeded(newPassword));
             stmt.setString(2, username);
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {

@@ -1,0 +1,1290 @@
+diff --git a/database/schema_postgres.sql b/database/schema_postgres.sql
+new file mode 100644
+index 0000000..50e5765
+--- /dev/null
++++ b/database/schema_postgres.sql
+@@ -0,0 +1,107 @@
++-- Schema PostgreSQL khop voi cac lop DAO trong ui/src/main/java/com/example/DAO
++-- Tao database: CREATE DATABASE "QLPM";  (xem DatabaseConnector.java)
++DROP TABLE IF EXISTS CTDonThuoc, HoaDon, DonThuoc, PhieuKhamBenh, HenKhamBenh,
++    LichTruc, BenhNhan, Thuoc, QuiDinh, NhanVien, Role CASCADE;
++
++CREATE TABLE Role (
++    RoleID  VARCHAR(20) PRIMARY KEY,           -- ADMIN, DOCTOR, NURSE, MANAGER
++    TenRole VARCHAR(50) NOT NULL
++);
++
++CREATE TABLE NhanVien (
++    MaNhanVien        VARCHAR(20) PRIMARY KEY,
++    Ho                VARCHAR(50) NOT NULL,
++    Ten               VARCHAR(50) NOT NULL,
++    RoleID            VARCHAR(20) NOT NULL REFERENCES Role(RoleID),
++    Luong             NUMERIC(14,2),
++    NgaySinh          DATE,
++    GioiTinh          VARCHAR(10),
++    CCCD              VARCHAR(20),
++    DiaChi            VARCHAR(255),
++    SDT               VARCHAR(15),
++    Email             VARCHAR(100),
++    TenDangNhap       VARCHAR(50) UNIQUE,
++    MatKhau           VARCHAR(100),
++    TrangThaiTaiKhoan VARCHAR(20) DEFAULT 'Hoạt động'
++);
++
++CREATE TABLE QuiDinh (
++    TenQuiDinh VARCHAR(50) PRIMARY KEY,
++    GiaTri     NUMERIC(14,2) NOT NULL
++);
++
++CREATE TABLE BenhNhan (
++    MaBenhNhan VARCHAR(20) PRIMARY KEY,
++    Ho         VARCHAR(50) NOT NULL,
++    Ten        VARCHAR(50) NOT NULL,
++    NgaySinh   DATE,
++    SDT        VARCHAR(15),
++    GioiTinh   VARCHAR(10),
++    DiaChi     VARCHAR(255)
++);
++
++CREATE TABLE Thuoc (
++    MaThuoc        VARCHAR(20) PRIMARY KEY,
++    TenThuoc       VARCHAR(100) NOT NULL,
++    CongDung       VARCHAR(255),
++    SoLuong        INT NOT NULL DEFAULT 0 CHECK (SoLuong >= 0),
++    GiaTien        NUMERIC(14,2) NOT NULL,
++    DonVi          VARCHAR(30),
++    HuongDanSuDung VARCHAR(255),
++    HanSuDung      DATE,
++    TrangThai      VARCHAR(30)
++);
++
++CREATE TABLE LichTruc (
++    MaLichTruc VARCHAR(20) PRIMARY KEY,
++    MaBacSi    VARCHAR(20) NOT NULL REFERENCES NhanVien(MaNhanVien),
++    NgayTruc   DATE NOT NULL,
++    CaTruc     VARCHAR(30) NOT NULL
++);
++
++CREATE TABLE HenKhamBenh (
++    MaKhamBenh VARCHAR(20) PRIMARY KEY,
++    MaBenhNhan VARCHAR(20) NOT NULL REFERENCES BenhNhan(MaBenhNhan),
++    LyDoKham   VARCHAR(255),
++    NgayKham   DATE NOT NULL,
++    GioBatDau  TIME,
++    GioKetThuc TIME,
++    MaBacSi    VARCHAR(20) REFERENCES NhanVien(MaNhanVien)
++);
++
++CREATE TABLE PhieuKhamBenh (
++    MaPhieuKham  VARCHAR(20) PRIMARY KEY,
++    MaBenhNhan   VARCHAR(20) NOT NULL REFERENCES BenhNhan(MaBenhNhan),
++    NgayKham     DATE,
++    NgayLapPhieu TIMESTAMP,
++    ChanDoan     VARCHAR(500),
++    KetQuaKham   VARCHAR(500),
++    DieuTri      VARCHAR(500),
++    TienKham     NUMERIC(14,2),
++    MaBacSi      VARCHAR(20) REFERENCES NhanVien(MaNhanVien)
++);
++
++CREATE TABLE DonThuoc (
++    MaDonThuoc  VARCHAR(20) PRIMARY KEY,
++    MaPhieuKham VARCHAR(20) NOT NULL REFERENCES PhieuKhamBenh(MaPhieuKham),
++    NgayLapDon  TIMESTAMP
++);
++
++CREATE TABLE CTDonThuoc (
++    MaDonThuoc     VARCHAR(20) NOT NULL REFERENCES DonThuoc(MaDonThuoc),
++    MaThuoc        VARCHAR(20) NOT NULL REFERENCES Thuoc(MaThuoc),
++    SoLuong        INT NOT NULL,
++    GiaTien        NUMERIC(14,2) NOT NULL,
++    HuongDanSuDung VARCHAR(255),
++    PRIMARY KEY (MaDonThuoc, MaThuoc)
++);
++
++CREATE TABLE HoaDon (
++    MaHoaDon      VARCHAR(20) PRIMARY KEY,
++    TenHoaDon     VARCHAR(100),
++    MaDonThuoc    VARCHAR(20) REFERENCES DonThuoc(MaDonThuoc),
++    MaPhieuKham   VARCHAR(20) NOT NULL REFERENCES PhieuKhamBenh(MaPhieuKham),
++    NgayLapHoaDon TIMESTAMP,
++    GiaTien       NUMERIC(14,2),
++    TrangThai     VARCHAR(30)
++);
+diff --git a/database/seed_data.sql b/database/seed_data.sql
+new file mode 100644
+index 0000000..8395b19
+--- /dev/null
++++ b/database/seed_data.sql
+@@ -0,0 +1,22 @@
++-- Du lieu mau. Mat khau tat ca tai khoan mau: 123456 (luu dang SHA-256, xem PasswordUtil.java)
++INSERT INTO Role VALUES ('ADMIN','Quản trị viên'),('DOCTOR','Bác sĩ'),('NURSE','Y tá'),('MANAGER','Quản lý');
++
++INSERT INTO NhanVien (MaNhanVien,Ho,Ten,RoleID,Luong,NgaySinh,GioiTinh,CCCD,DiaChi,SDT,Email,TenDangNhap,MatKhau,TrangThaiTaiKhoan) VALUES
++('NV0001','Nguyễn Văn','An','ADMIN',15000000,'1985-03-12','Nam','079085000001','Q1, TP.HCM','0901000001','admin@clinic.vn','admin01','8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92','Hoạt động'),
++('NV0002','Trần Thị','Bình','DOCTOR',25000000,'1988-07-21','Nữ','079088000002','Q3, TP.HCM','0901000002','bacsi1@clinic.vn','bacs01','8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92','Hoạt động'),
++('NV0003','Lê Văn','Cường','NURSE',10000000,'1995-01-05','Nam','079095000003','Q5, TP.HCM','0901000003','yta1@clinic.vn','yta01','8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92','Hoạt động'),
++('NV0004','Phạm Thị','Dung','MANAGER',18000000,'1990-11-30','Nữ','079090000004','Q7, TP.HCM','0901000004','ql1@clinic.vn','ql01','8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92','Hoạt động'),
++('NV0005','Võ Thị','Hà','DOCTOR',25000000,'1987-05-17','Nữ','079087000005','Thủ Đức, TP.HCM','0901000005','bacsi2@clinic.vn','bacs02','8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92','Đã khóa'),
++('NV0006','Hoàng Văn','Em','NURSE',10000000,'1996-09-09','Nam','079096000006','Q10, TP.HCM','0901000006','yta2@clinic.vn',NULL,NULL,NULL);
++
++INSERT INTO QuiDinh VALUES ('MAX_PATIENT_PER_DAY',40),('DEFAULT_TIEN_KHAM',30000);
++
++INSERT INTO BenhNhan VALUES
++('BN0001','Nguyễn Văn','Minh','1990-02-14','0912000001','Nam','Q1, TP.HCM'),
++('BN0002','Trần Thị','Lan','1985-06-30','0912000002','Nữ','Q2, TP.HCM'),
++('BN0003','Lê Hoàng','Nam','2001-12-01','0912000003','Nam','Q4, TP.HCM');
++
++INSERT INTO Thuoc VALUES
++('T0001','Paracetamol 500mg','Giảm đau, hạ sốt',500,2000,'Viên','Uống 1 viên mỗi 6 giờ','2027-12-31','Còn hàng'),
++('T0002','Amoxicillin 500mg','Kháng sinh',300,5000,'Viên','Uống 1 viên x 3 lần/ngày','2027-06-30','Còn hàng'),
++('T0003','Vitamin C 500mg','Bổ sung vitamin',800,1500,'Viên','Uống 1 viên mỗi ngày','2028-01-31','Còn hàng');
+diff --git a/ui/src/main/java/com/example/DAO/AccountDAO.java b/ui/src/main/java/com/example/DAO/AccountDAO.java
+index 8fcfdec..ccf0d77 100644
+--- a/ui/src/main/java/com/example/DAO/AccountDAO.java
++++ b/ui/src/main/java/com/example/DAO/AccountDAO.java
+@@ -2,6 +2,7 @@ package com.example.DAO;
+ 
+ import com.example.model.AccountModel;
+ import com.example.utils.DatabaseConnector;
++import com.example.utils.PasswordUtil;
+ 
+ import java.sql.Connection;
+ import java.sql.PreparedStatement;
+@@ -78,7 +79,7 @@ public class AccountDAO {
+         try (Connection connection = connect();
+              PreparedStatement statement = connection.prepareStatement(sql)) {
+             statement.setString(1, username);
+-            statement.setString(2, password);
++            statement.setString(2, PasswordUtil.hashIfNeeded(password));
+             statement.setString(3, roleId);
+             statement.setString(4, status);
+             statement.setString(5, employeeId);
+@@ -105,7 +106,7 @@ public class AccountDAO {
+         String sql = "UPDATE NhanVien SET MatKhau = ? WHERE MaNhanVien = ? AND TenDangNhap IS NOT NULL";
+         try (Connection connection = connect();
+              PreparedStatement statement = connection.prepareStatement(sql)) {
+-            statement.setString(1, password);
++            statement.setString(1, PasswordUtil.hashIfNeeded(password));
+             statement.setString(2, employeeId);
+             return statement.executeUpdate() == 1;
+         }
+@@ -121,6 +122,39 @@ public class AccountDAO {
+         }
+     }
+ 
++    /**
++     * UC02 - Kiem tra dang nhap. Tra ve tai khoan neu ten dang nhap va mat khau
++     * (da ma hoa) dung, nguoc lai tra ve null. Trang thai khoa do noi goi kiem tra.
++     */
++    public static AccountModel authenticate(String username, String password) throws SQLException {
++        String sql = """
++                SELECT TenDangNhap, MaNhanVien, Ho, Ten, RoleID, TrangThaiTaiKhoan
++                FROM NhanVien
++                WHERE TenDangNhap = ? AND MatKhau = ?
++                """;
++        try (Connection connection = connect();
++             PreparedStatement statement = connection.prepareStatement(sql)) {
++            statement.setString(1, username);
++            statement.setString(2, PasswordUtil.hash(password));
++            try (ResultSet resultSet = statement.executeQuery()) {
++                if (!resultSet.next()) {
++                    return null;
++                }
++                String firstName = resultSet.getString("Ho");
++                String lastName = resultSet.getString("Ten");
++                return new AccountModel(
++                        resultSet.getString("TenDangNhap"),
++                        resultSet.getString("MaNhanVien"),
++                        ((firstName == null ? "" : firstName) + " "
++                                + (lastName == null ? "" : lastName)).trim(),
++                        resultSet.getString("RoleID"),
++                        resultSet.getString("TrangThaiTaiKhoan"),
++                        true
++                );
++            }
++        }
++    }
++
+     private static Connection connect() throws SQLException {
+         Connection connection = DatabaseConnector.connect();
+         if (connection == null) {
+diff --git a/ui/src/main/java/com/example/DAO/HenKhamBenhDAO.java b/ui/src/main/java/com/example/DAO/HenKhamBenhDAO.java
+index 7572b76..f223f24 100644
+--- a/ui/src/main/java/com/example/DAO/HenKhamBenhDAO.java
++++ b/ui/src/main/java/com/example/DAO/HenKhamBenhDAO.java
+@@ -17,7 +17,7 @@ public class HenKhamBenhDAO {
+         String sql = """
+         SELECT h.MaKhamBenh, h.MaBenhNhan, h.LyDoKham, h.NgayKham, h.GioBatDau, h.GioKetThuc,
+                h.MaBacSi,
+-               b.HoTen, b.NgaySinh, b.SDT, b.GioiTinh
++               b.Ho, b.Ten, b.NgaySinh, b.SDT, b.GioiTinh
+         FROM HenKhamBenh h
+         JOIN BenhNhan b ON h.MaBenhNhan = b.MaBenhNhan
+         WHERE h.MaKhamBenh = ?
+@@ -39,7 +39,8 @@ public class HenKhamBenhDAO {
+                 model.setGioKetThuc(rs.getTime("GioKetThuc").toLocalTime());
+                 model.setMaBacSi(rs.getString("MaBacSi"));
+ 
+-                model.setHoTen(rs.getString("HoTen"));
++                model.setHoTen(((rs.getString("Ho") == null ? "" : rs.getString("Ho")) + " "
++                        + (rs.getString("Ten") == null ? "" : rs.getString("Ten"))).trim());
+                 model.setNgaySinh(rs.getDate("NgaySinh").toLocalDate());
+                 model.setSoDienThoai(rs.getString("SDT"));
+                 model.setGioiTinh(rs.getString("GioiTinh"));
+@@ -278,4 +279,112 @@ public class HenKhamBenhDAO {
+         }
+     }
+ 
++
++    /** UC08 - Danh sach kham trong mot ngay, kem dia chi va trang thai (da co phieu kham hay chua). */
++    public static List<com.example.model.AppointmentRow> getRowsByDate(java.time.LocalDate date) {
++        String sql = """
++            SELECT h.MaKhamBenh, h.MaBenhNhan, b.Ho, b.Ten, b.GioiTinh, b.NgaySinh, b.DiaChi,
++                   EXISTS (SELECT 1 FROM PhieuKhamBenh p
++                           WHERE p.MaBenhNhan = h.MaBenhNhan
++                             AND DATE(p.NgayKham) = h.NgayKham) AS DaKham
++            FROM HenKhamBenh h
++            JOIN BenhNhan b ON h.MaBenhNhan = b.MaBenhNhan
++            WHERE h.NgayKham = ?
++            ORDER BY h.GioBatDau, h.MaKhamBenh
++        """;
++        List<com.example.model.AppointmentRow> rows = new ArrayList<>();
++        try (Connection conn = DatabaseConnector.connect();
++             PreparedStatement stmt = conn.prepareStatement(sql)) {
++            stmt.setDate(1, Date.valueOf(date));
++            try (ResultSet rs = stmt.executeQuery()) {
++                while (rs.next()) {
++                    String ho = rs.getString("Ho");
++                    String ten = rs.getString("Ten");
++                    Date birth = rs.getDate("NgaySinh");
++                    rows.add(new com.example.model.AppointmentRow(
++                            rs.getString("MaKhamBenh"),
++                            rs.getString("MaBenhNhan"),
++                            ((ho == null ? "" : ho) + " " + (ten == null ? "" : ten)).trim(),
++                            rs.getString("GioiTinh"),
++                            birth == null ? "" : String.valueOf(birth.toLocalDate().getYear()),
++                            rs.getString("DiaChi") == null ? "" : rs.getString("DiaChi"),
++                            rs.getBoolean("DaKham")
++                    ));
++                }
++            }
++        } catch (SQLException e) {
++            e.printStackTrace();
++        }
++        return rows;
++    }
++
++    /** Benh nhan da co lich kham trong ngay nay chua. */
++    public static boolean existsPatientOnDate(String maBenhNhan, java.time.LocalDate date) {
++        String sql = "SELECT 1 FROM HenKhamBenh WHERE MaBenhNhan = ? AND NgayKham = ?";
++        try (Connection conn = DatabaseConnector.connect();
++             PreparedStatement stmt = conn.prepareStatement(sql)) {
++            stmt.setString(1, maBenhNhan);
++            stmt.setDate(2, Date.valueOf(date));
++            try (ResultSet rs = stmt.executeQuery()) {
++                return rs.next();
++            }
++        } catch (SQLException e) {
++            e.printStackTrace();
++        }
++        return false;
++    }
++
++    /** Bac si truc trong ngay; neu khong co lich truc thi lay bac si dau tien dang hoat dong. */
++    public static String findDoctorForDate(java.time.LocalDate date) {
++        String onDuty = """
++            SELECT lt.MaBacSi FROM LichTruc lt
++            JOIN NhanVien nv ON nv.MaNhanVien = lt.MaBacSi
++            WHERE lt.NgayTruc = ? AND nv.RoleID = 'DOCTOR'
++            ORDER BY lt.MaLichTruc LIMIT 1
++        """;
++        String anyDoctor = """
++            SELECT MaNhanVien FROM NhanVien
++            WHERE RoleID = 'DOCTOR'
++              AND (TrangThaiTaiKhoan IS NULL OR TrangThaiTaiKhoan <> 'Đã khóa')
++            ORDER BY MaNhanVien LIMIT 1
++        """;
++        try (Connection conn = DatabaseConnector.connect()) {
++            try (PreparedStatement stmt = conn.prepareStatement(onDuty)) {
++                stmt.setDate(1, Date.valueOf(date));
++                try (ResultSet rs = stmt.executeQuery()) {
++                    if (rs.next()) {
++                        return rs.getString(1);
++                    }
++                }
++            }
++            try (PreparedStatement stmt = conn.prepareStatement(anyDoctor);
++                 ResultSet rs = stmt.executeQuery()) {
++                if (rs.next()) {
++                    return rs.getString(1);
++                }
++            }
++        } catch (SQLException e) {
++            e.printStackTrace();
++        }
++        return null;
++    }
++
++    /** Co phieu kham cho luot kham nay chua (khong cho xoa luot kham da co phieu). */
++    public static boolean hasMedicalReport(String maKhamBenh) {
++        String sql = """
++            SELECT 1 FROM HenKhamBenh h JOIN PhieuKhamBenh p
++              ON p.MaBenhNhan = h.MaBenhNhan AND DATE(p.NgayKham) = h.NgayKham
++            WHERE h.MaKhamBenh = ?
++        """;
++        try (Connection conn = DatabaseConnector.connect();
++             PreparedStatement stmt = conn.prepareStatement(sql)) {
++            stmt.setString(1, maKhamBenh);
++            try (ResultSet rs = stmt.executeQuery()) {
++                return rs.next();
++            }
++        } catch (SQLException e) {
++            e.printStackTrace();
++        }
++        return false;
++    }
+ }
+diff --git a/ui/src/main/java/com/example/DAO/PatientDAO.java b/ui/src/main/java/com/example/DAO/PatientDAO.java
+index 72ad595..382b34e 100644
+--- a/ui/src/main/java/com/example/DAO/PatientDAO.java
++++ b/ui/src/main/java/com/example/DAO/PatientDAO.java
+@@ -13,15 +13,7 @@ import java.sql.*;
+ public class PatientDAO {
+     // CREATE
+     public static boolean insert(PatientModel patient) {
+-        BigDecimal maxValue = QuiDinhDAO.getGiaTri("MAX_PATIENT_PER_DAY");
+-        int maxPatientsPerDay = (maxValue != null) ? maxValue.intValue() : 50;
+-        // Đếm số bệnh nhân đã có lịch hẹn trong ngày hôm nay
+-        FilterDate filter = FilterDate.fromLocalDate(LocalDate.now()); // mode: "Ngày"
+-        int currentCount = HenKhamBenhDAO.countDistinctPatientsByDate(filter);
+-        if (currentCount >= maxPatientsPerDay) {
+-            System.err.println("Đã đạt số lượng bệnh nhân tối đa trong ngày.");
+-            return false;
+-        }
++        // QD1 (toi da N benh nhan/ngay) duoc kiem tra khi them vao danh sach kham: AppointmentService.
+         String[] nameParts = patient.getHoTen().split(" ", 2);
+         String ho = nameParts.length > 1 ? nameParts[0] : "";
+         String ten = nameParts.length > 1 ? nameParts[1] : nameParts[0];
+diff --git a/ui/src/main/java/com/example/DAO/StaffDAO.java b/ui/src/main/java/com/example/DAO/StaffDAO.java
+index c8b7eeb..11f7e9f 100644
+--- a/ui/src/main/java/com/example/DAO/StaffDAO.java
++++ b/ui/src/main/java/com/example/DAO/StaffDAO.java
+@@ -1,6 +1,7 @@
+ package com.example.DAO;
+ 
+ import com.example.utils.DatabaseConnector;
++import com.example.utils.PasswordUtil;
+ import com.example.model.StaffModel;
+ 
+ import java.sql.*;
+@@ -28,7 +29,7 @@ public class StaffDAO {
+             stmt.setString(9, staff.getAddress());
+             stmt.setString(10, staff.getPhone());
+             stmt.setString(11, staff.getEmail());
+-            stmt.setString(12, staff.getPassword());
++            stmt.setString(12, PasswordUtil.hashIfNeeded(staff.getPassword()));
+ 
+             return stmt.executeUpdate() > 0;
+ 
+@@ -56,7 +57,7 @@ public class StaffDAO {
+             stmt.setString(8, staff.getAddress());
+             stmt.setString(9, staff.getPhone());
+             stmt.setString(10, staff.getEmail());
+-            stmt.setString(11, staff.getPassword());
++            stmt.setString(11, PasswordUtil.hashIfNeeded(staff.getPassword()));
+             stmt.setString(12, staff.getId());
+ 
+             return stmt.executeUpdate() > 0;
+@@ -192,7 +193,7 @@ public class StaffDAO {
+         }
+         try (Connection conn = connection;
+              PreparedStatement stmt = conn.prepareStatement(sql)) {
+-            stmt.setString(1, newPassword);
++            stmt.setString(1, PasswordUtil.hashIfNeeded(newPassword));
+             stmt.setString(2, username);
+             return stmt.executeUpdate() > 0;
+         } catch (SQLException e) {
+diff --git a/ui/src/main/java/com/example/controllers/AppointmentController.java b/ui/src/main/java/com/example/controllers/AppointmentController.java
+index 79b9ea2..01aa6ae 100644
+--- a/ui/src/main/java/com/example/controllers/AppointmentController.java
++++ b/ui/src/main/java/com/example/controllers/AppointmentController.java
+@@ -1,5 +1,9 @@
+ package com.example.controllers;
+ 
++import com.example.model.AppointmentRow;
++import com.example.model.Role;
++import com.example.model.UserContext;
++import com.example.service.AppointmentService;
+ import javafx.beans.property.ReadOnlyStringWrapper;
+ import javafx.collections.FXCollections;
+ import javafx.fxml.FXML;
+@@ -22,7 +26,6 @@ import javafx.stage.Stage;
+ 
+ import java.net.URL;
+ import java.time.LocalDate;
+-import java.util.List;
+ import java.util.function.Function;
+ 
+ public class AppointmentController {
+@@ -30,27 +33,31 @@ public class AppointmentController {
+     @FXML private Label lblExamDate;
+ 
+     @FXML
+-    private TableView<DemoPatient> tblAppointments;
++    private TableView<AppointmentRow> tblAppointments;
+ 
+-    @FXML private TableColumn<DemoPatient, String> colOrder;
+-    @FXML private TableColumn<DemoPatient, String> colPatientId;
+-    @FXML private TableColumn<DemoPatient, String> colFullName;
+-    @FXML private TableColumn<DemoPatient, String> colGender;
+-    @FXML private TableColumn<DemoPatient, String> colBirthYear;
+-    @FXML private TableColumn<DemoPatient, String> colAddress;
+-    @FXML private TableColumn<DemoPatient, String> colStatus;
++    @FXML private TableColumn<AppointmentRow, String> colOrder;
++    @FXML private TableColumn<AppointmentRow, String> colPatientId;
++    @FXML private TableColumn<AppointmentRow, String> colFullName;
++    @FXML private TableColumn<AppointmentRow, String> colGender;
++    @FXML private TableColumn<AppointmentRow, String> colBirthYear;
++    @FXML private TableColumn<AppointmentRow, String> colAddress;
++    @FXML private TableColumn<AppointmentRow, String> colStatus;
+ 
+-    private LocalDate examDate = LocalDate.of(2025, 7, 8);
++    private LocalDate examDate = LocalDate.now();
+ 
+     @FXML
+     private void initialize() {
+-        configureColumn(colOrder, DemoPatient::order);
+-        configureColumn(colPatientId, DemoPatient::patientId);
+-        configureColumn(colFullName, DemoPatient::fullName);
+-        configureColumn(colGender, DemoPatient::gender);
+-        configureColumn(colBirthYear, DemoPatient::birthYear);
+-        configureColumn(colAddress, DemoPatient::address);
+-        configureColumn(colStatus, DemoPatient::status);
++        colOrder.setCellValueFactory(cell ->
++                new ReadOnlyStringWrapper(String.valueOf(
++                        cell.getTableView().getItems().indexOf(cell.getValue()) + 1)));
++        colOrder.setSortable(false);
++        colOrder.setReorderable(false);
++        configureColumn(colPatientId, AppointmentRow::maBenhNhan);
++        configureColumn(colFullName, AppointmentRow::hoTen);
++        configureColumn(colGender, AppointmentRow::gioiTinh);
++        configureColumn(colBirthYear, AppointmentRow::namSinh);
++        configureColumn(colAddress, AppointmentRow::diaChi);
++        configureColumn(colStatus, AppointmentRow::status);
+ 
+         configureStatusCells();
+ 
+@@ -58,18 +65,13 @@ public class AppointmentController {
+                 TableView.CONSTRAINED_RESIZE_POLICY
+         );
+ 
+-        tblAppointments.setItems(
+-                FXCollections.observableArrayList(
+-                        createDemoPatients()
+-                )
+-        );
+-
++        refreshList();
+         updateDateLabel();
+     }
+ 
+     private void configureColumn(
+-            TableColumn<DemoPatient, String> column,
+-            Function<DemoPatient, String> valueProvider
++            TableColumn<AppointmentRow, String> column,
++            Function<AppointmentRow, String> valueProvider
+     ) {
+         column.setCellValueFactory(cell ->
+                 new ReadOnlyStringWrapper(
+@@ -83,7 +85,7 @@ public class AppointmentController {
+ 
+     private void configureStatusCells() {
+         colStatus.setCellFactory(column ->
+-                new TableCell<DemoPatient, String>() {
++                new TableCell<AppointmentRow, String>() {
+ 
+                     private final Circle dot = new Circle(4);
+                     private final Label label = new Label();
+@@ -123,59 +125,11 @@ public class AppointmentController {
+         );
+     }
+ 
+-    private List<DemoPatient> createDemoPatients() {
+-        return List.of(
+-                new DemoPatient(
+-                        "1", "BN001", "Nguyễn Văn H",
+-                        "Nam", "1985",
+-                        "123 Nguyễn Văn Cừ, Hà Nội", "Đang chờ"
+-                ),
+-                new DemoPatient(
+-                        "2", "BN002", "Trần Thị L",
+-                        "Nữ", "1990",
+-                        "45 Lê Lợi, Đà Nẵng", "Đang chờ"
+-                ),
+-                new DemoPatient(
+-                        "3", "BN003", "Lê Văn J",
+-                        "Nam", "1992",
+-                        "78 Phạm Văn Đồng, Hà Nội", "Đã khám"
+-                ),
+-                new DemoPatient(
+-                        "4", "BN004", "Phạm Thị K",
+-                        "Nữ", "1991",
+-                        "32 Trần Hưng Đạo, TP.HCM", "Đang chờ"
+-                ),
+-                new DemoPatient(
+-                        "5", "BN005", "Hoàng Văn L",
+-                        "Nam", "1988",
+-                        "56 Nguyễn Huệ, Hà Nội", "Đã khám"
+-                ),
+-                new DemoPatient(
+-                        "6", "BN006", "Võ Thị M",
+-                        "Nữ", "1993",
+-                        "12 Lý Thường Kiệt, Đà Nẵng", "Đang chờ"
+-                ),
+-                new DemoPatient(
+-                        "7", "BN007", "Đặng Văn N",
+-                        "Nam", "1990",
+-                        "99 Hai Bà Trưng, Hà Nội", "Đang chờ"
+-                ),
+-                new DemoPatient(
+-                        "8", "BN008", "Bùi Thị Q",
+-                        "Nữ", "1994",
+-                        "21 Nguyễn Trãi, TP.HCM", "Đã khám"
+-                ),
+-                new DemoPatient(
+-                        "9", "BN009", "Ngô Văn P",
+-                        "Nam", "1987",
+-                        "66 Trần Phú, Đà Nẵng", "Đang chờ"
+-                ),
+-                new DemoPatient(
+-                        "10", "BN010", "Đỗ Thị Q",
+-                        "Nữ", "1995",
+-                        "77 Nguyễn Văn Cừ, Hà Nội", "Đã khám"
+-                )
+-        );
++    /** Tai lai danh sach kham cua ngay dang xem tu co so du lieu. */
++    private void refreshList() {
++        tblAppointments.setItems(FXCollections.observableArrayList(
++                AppointmentService.getDailyList(examDate)));
++        tblAppointments.refresh();
+     }
+ 
+     public void setExamDate(LocalDate date) {
+@@ -184,6 +138,9 @@ public class AppointmentController {
+         }
+ 
+         updateDateLabel();
++        if (tblAppointments != null) {
++            refreshList();
++        }
+     }
+ 
+     private void updateDateLabel() {
+@@ -207,6 +164,10 @@ public class AppointmentController {
+ 
+     @FXML
+     private void handleAddPatient() {
++        if (!canEditList()) {
++            showMessage("Chỉ quản trị viên và y tá mới được lập danh sách khám.");
++            return;
++        }
+         try {
+             URL resource = getClass().getResource(
+                     "/views/appointment_detail.fxml"
+@@ -225,6 +186,7 @@ public class AppointmentController {
+                     loader.getController();
+ 
+             controller.setExamDate(examDate);
++            controller.setOnSaved(this::refreshList);
+ 
+             ScrollPane scrollPane = new ScrollPane(root);
+             scrollPane.setFitToWidth(true);
+@@ -269,10 +231,34 @@ public class AppointmentController {
+ 
+     @FXML
+     private void handleRemovePatient() {
+-        showMessage(
+-                "Bản trình diễn giao diện: "
+-                + "chưa xử lý bỏ bệnh nhân khỏi danh sách."
+-        );
++        if (!canEditList()) {
++            showMessage("Chỉ quản trị viên và y tá mới được chỉnh sửa danh sách khám.");
++            return;
++        }
++        AppointmentRow selected = tblAppointments.getSelectionModel().getSelectedItem();
++        if (selected == null) {
++            showMessage("Vui lòng chọn một bệnh nhân trong danh sách.");
++            return;
++        }
++        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
++                "Bỏ bệnh nhân " + selected.hoTen() + " khỏi danh sách khám?");
++        confirm.initOwner(tblAppointments.getScene().getWindow());
++        confirm.setHeaderText(null);
++        confirm.showAndWait().ifPresent(result -> {
++            if (result == javafx.scene.control.ButtonType.OK) {
++                String error = AppointmentService.removeFromDailyList(selected);
++                if (error != null) {
++                    showMessage(error);
++                }
++                refreshList();
++            }
++        });
++    }
++
++    /** UC08: quan tri vien va y ta duoc lap/chinh sua danh sach; bac si, quan ly chi xem. */
++    private boolean canEditList() {
++        Role role = UserContext.getInstance().getRole();
++        return role == Role.ADMIN || role == Role.NURSE;
+     }
+ 
+     private void showMessage(String message) {
+@@ -288,15 +274,4 @@ public class AppointmentController {
+         alert.setContentText(message);
+         alert.showAndWait();
+     }
+-
+-    public record DemoPatient(
+-            String order,
+-            String patientId,
+-            String fullName,
+-            String gender,
+-            String birthYear,
+-            String address,
+-            String status
+-    ) {
+-    }
+-}
+\ No newline at end of file
++}
+diff --git a/ui/src/main/java/com/example/controllers/AppointmentDetailController.java b/ui/src/main/java/com/example/controllers/AppointmentDetailController.java
+index 28f9f5b..42d5166 100644
+--- a/ui/src/main/java/com/example/controllers/AppointmentDetailController.java
++++ b/ui/src/main/java/com/example/controllers/AppointmentDetailController.java
+@@ -1,5 +1,8 @@
+ package com.example.controllers;
+ 
++import com.example.DAO.PatientDAO;
++import com.example.model.PatientModel;
++import com.example.service.AppointmentService;
+ import javafx.collections.FXCollections;
+ import javafx.fxml.FXML;
+ import javafx.scene.control.Alert;
+@@ -8,10 +11,16 @@ import javafx.scene.control.ComboBox;
+ import javafx.scene.control.TextField;
+ import javafx.stage.Stage;
+ 
++import java.time.DateTimeException;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeFormatter;
+ import java.util.List;
+ 
++/**
++ * UC08 - Form tiep nhan benh nhan vao danh sach kham trong ngay.
++ * - Benh nhan da co ho so: nhap ma hoac bam "Chon benh nhan da co ho so".
++ * - Benh nhan moi: de trong ma, nhap thong tin; he thong tu cap ma va luu ho so (UC06).
++ */
+ public class AppointmentDetailController {
+ 
+     @FXML private TextField txtNgayKham;
+@@ -26,89 +35,53 @@ public class AppointmentDetailController {
+     private static final DateTimeFormatter DATE_FORMAT =
+             DateTimeFormatter.ofPattern("dd/MM/yyyy");
+ 
+-    private final List<DemoPatient> demoPatients = List.of(
+-            new DemoPatient(
+-                    "BN000001",
+-                    "Nguyễn Văn An",
+-                    "Nam",
+-                    "1995",
+-                    "Quận 1, TP.HCM",
+-                    "0900000001"
+-            ),
+-            new DemoPatient(
+-                    "BN000002",
+-                    "Trần Thị Bình",
+-                    "Nữ",
+-                    "2000",
+-                    "Quận 3, TP.HCM",
+-                    "0900000002"
+-            ),
+-            new DemoPatient(
+-                    "BN000003",
+-                    "Lê Minh Châu",
+-                    "Nam",
+-                    "1988",
+-                    "TP. Thủ Đức",
+-                    "0900000003"
+-            )
+-    );
++    private LocalDate examDate = LocalDate.now();
++    private Runnable onSaved;
++    private boolean existingPatientSelected = false;
+ 
+     @FXML
+     private void initialize() {
+-        cbGioiTinh.setItems(
+-                FXCollections.observableArrayList(
+-                        "Nam", "Nữ"
+-                )
+-        );
+-
++        cbGioiTinh.setItems(FXCollections.observableArrayList("Nam", "Nữ"));
+         setExamDate(LocalDate.now());
+-
+         txtMaBenhNhan.clear();
+-        txtSoThuTu.clear();
+     }
+ 
+     public void setExamDate(LocalDate date) {
+-        LocalDate examDate = date == null
+-                ? LocalDate.now()
+-                : date;
++        examDate = date == null ? LocalDate.now() : date;
++        txtNgayKham.setText(examDate.format(DATE_FORMAT));
++        txtSoThuTu.setText(String.valueOf(AppointmentService.getDailyList(examDate).size() + 1));
++    }
+ 
+-        txtNgayKham.setText(
+-                examDate.format(DATE_FORMAT)
+-        );
++    public void setOnSaved(Runnable onSaved) {
++        this.onSaved = onSaved;
+     }
+ 
+     @FXML
+     private void handleChonBenhNhanCu() {
+-        ChoiceDialog<DemoPatient> dialog =
+-                new ChoiceDialog<>(
+-                        demoPatients.get(0),
+-                        demoPatients
+-                );
+-
+-        dialog.initOwner(
+-                txtHoTen.getScene().getWindow()
+-        );
+-
+-        dialog.setTitle("Chọn bệnh nhân mẫu");
+-        dialog.setHeaderText(
+-                "Danh sách minh họa — không kết nối CSDL"
+-        );
++        List<PatientModel> patients = PatientDAO.getAll();
++        if (patients.isEmpty()) {
++            showAlert(Alert.AlertType.INFORMATION, "Chưa có hồ sơ bệnh nhân nào trong hệ thống.");
++            return;
++        }
++        ChoiceDialog<PatientModel> dialog = new ChoiceDialog<>(patients.get(0), patients);
++        dialog.initOwner(txtHoTen.getScene().getWindow());
++        dialog.setTitle("Chọn bệnh nhân đã có hồ sơ");
++        dialog.setHeaderText(null);
+         dialog.setContentText("Bệnh nhân:");
+-
+-        dialog.showAndWait().ifPresent(
+-                this::displayPatient
+-        );
++        dialog.showAndWait().ifPresent(this::displayPatient);
+     }
+ 
+-    private void displayPatient(DemoPatient patient) {
+-        txtMaBenhNhan.setText(patient.id());
+-        txtHoTen.setText(patient.name());
+-        cbGioiTinh.setValue(patient.gender());
+-        txtNamSinh.setText(patient.birthYear());
+-        txtDiaChi.setText(patient.address());
+-        txtSoDienThoai.setText(patient.phone());
+-
+-        // Hồ sơ mẫu đã có chỉ dùng để xem.
++    private void displayPatient(PatientModel patient) {
++        existingPatientSelected = true;
++        txtMaBenhNhan.setText(patient.getMaBenhNhan());
++        txtHoTen.setText(patient.getHoTen());
++        cbGioiTinh.setValue(patient.getGioiTinh());
++        txtNamSinh.setText(patient.getNgaySinh() == null
++                ? "" : String.valueOf(patient.getNgaySinh().getYear()));
++        txtDiaChi.setText(patient.getDiaChi() == null ? "" : patient.getDiaChi());
++        txtSoDienThoai.setText(patient.getSoDienThoai() == null ? "" : patient.getSoDienThoai());
++
++        // Ho so da co chi dung de chon; muon sua thong tin thi vao man hinh Benh nhan (UC06).
+         txtHoTen.setEditable(false);
+         cbGioiTinh.setDisable(true);
+         txtNamSinh.setEditable(false);
+@@ -118,45 +91,94 @@ public class AppointmentDetailController {
+ 
+     @FXML
+     private void handleThemVaoDanhSach() {
+-        Alert alert = new Alert(
+-                Alert.AlertType.INFORMATION
+-        );
++        String maBenhNhan = txtMaBenhNhan.getText() == null ? "" : txtMaBenhNhan.getText().trim();
++        PatientModel patient;
++        boolean newPatient;
++
++        if (!maBenhNhan.isEmpty()) {
++            patient = PatientDAO.getById(maBenhNhan);
++            if (patient == null) {
++                showAlert(Alert.AlertType.WARNING,
++                        "Không tìm thấy hồ sơ bệnh nhân " + maBenhNhan
++                                + ".\nĐể trống ô mã bệnh nhân nếu là bệnh nhân mới.");
++                return;
++            }
++            newPatient = false;
++        } else {
++            String hoTen = txtHoTen.getText() == null ? "" : txtHoTen.getText().trim();
++            if (hoTen.isEmpty()) {
++                showAlert(Alert.AlertType.WARNING, "Vui lòng nhập họ tên bệnh nhân.");
++                return;
++            }
++            LocalDate birth = parseBirth(txtNamSinh.getText());
++            if (birth == null) {
++                showAlert(Alert.AlertType.WARNING,
++                        "Năm sinh không hợp lệ. Nhập năm (ví dụ 1995) hoặc ngày/tháng/năm.");
++                return;
++            }
++            String phone = txtSoDienThoai.getText() == null ? "" : txtSoDienThoai.getText().trim();
++            if (!phone.isEmpty() && !phone.matches("\\d{9,11}")) {
++                showAlert(Alert.AlertType.WARNING, "Số điện thoại phải gồm 9 đến 11 chữ số.");
++                return;
++            }
++            patient = new PatientModel(
++                    AppointmentService.nextPatientId(),
++                    hoTen,
++                    birth,
++                    phone,
++                    cbGioiTinh.getValue(),
++                    txtDiaChi.getText() == null ? "" : txtDiaChi.getText().trim()
++            );
++            newPatient = true;
++        }
+ 
+-        alert.initOwner(
+-                txtHoTen.getScene().getWindow()
+-        );
++        String error = AppointmentService.addToDailyList(patient, newPatient, null, examDate);
++        if (error != null) {
++            showAlert(Alert.AlertType.WARNING, error);
++            return;
++        }
+ 
+-        alert.setTitle("Bản trình diễn giao diện");
+-        alert.setHeaderText(null);
+-        alert.setContentText(
+-                "Chức năng tiếp nhận chưa được triển khai.\n"
+-                + "Chưa lưu hồ sơ, chưa cấp số thứ tự "
+-                + "và chưa thêm bệnh nhân vào danh sách."
+-        );
++        if (onSaved != null) {
++            onSaved.run();
++        }
++        showAlert(Alert.AlertType.INFORMATION,
++                "Đã thêm " + patient.getHoTen() + " vào danh sách khám ngày "
++                        + examDate.format(DATE_FORMAT) + ".");
++        ((Stage) txtHoTen.getScene().getWindow()).close();
++    }
+ 
+-        alert.showAndWait();
++    /** Chap nhan "1995" (-> 01/01/1995) hoac "dd/MM/yyyy". Tra ve null neu khong hop le. */
++    static LocalDate parseBirth(String text) {
++        if (text == null || text.isBlank()) {
++            return null;
++        }
++        String value = text.trim();
++        try {
++            if (value.matches("\\d{4}")) {
++                int year = Integer.parseInt(value);
++                if (year < 1900 || year > LocalDate.now().getYear()) {
++                    return null;
++                }
++                return LocalDate.of(year, 1, 1);
++            }
++            LocalDate date = LocalDate.parse(value, DATE_FORMAT);
++            return date.isAfter(LocalDate.now()) || date.getYear() < 1900 ? null : date;
++        } catch (DateTimeException | NumberFormatException e) {
++            return null;
++        }
+     }
+ 
+     @FXML
+     private void handleHuy() {
+-        Stage stage = (Stage) txtHoTen
+-                .getScene()
+-                .getWindow();
+-
+-        stage.close();
++        ((Stage) txtHoTen.getScene().getWindow()).close();
+     }
+ 
+-    private record DemoPatient(
+-            String id,
+-            String name,
+-            String gender,
+-            String birthYear,
+-            String address,
+-            String phone
+-    ) {
+-        @Override
+-        public String toString() {
+-            return id + " — " + name;
+-        }
++    private void showAlert(Alert.AlertType type, String message) {
++        Alert alert = new Alert(type);
++        alert.initOwner(txtHoTen.getScene().getWindow());
++        alert.setTitle("Thông báo");
++        alert.setHeaderText(null);
++        alert.setContentText(message);
++        alert.showAndWait();
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/ui/src/main/java/com/example/controllers/LoginController.java b/ui/src/main/java/com/example/controllers/LoginController.java
+index 6ac3b72..9e3c9f2 100644
+--- a/ui/src/main/java/com/example/controllers/LoginController.java
++++ b/ui/src/main/java/com/example/controllers/LoginController.java
+@@ -1,5 +1,9 @@
+ package com.example.controllers;
+ 
++import com.example.DAO.AccountDAO;
++import com.example.model.AccountModel;
++import com.example.model.Role;
++import com.example.model.UserContext;
+ import javafx.fxml.FXML;
+ import javafx.fxml.FXMLLoader;
+ import javafx.scene.Parent;
+@@ -16,6 +20,7 @@ import javafx.stage.Stage;
+ 
+ import java.io.IOException;
+ import java.net.URL;
++import java.sql.SQLException;
+ 
+ public class LoginController {
+ 
+@@ -57,7 +62,57 @@ public class LoginController {
+                 .bind(txtMatKhau.visibleProperty());
+ 
+         btnDangNhap.setDefaultButton(true);
+-        btnDangNhap.setOnAction(event -> openMainScreen());
++        btnDangNhap.setOnAction(event -> handleLogin());
++    }
++
++    /**
++     * UC02 - Dang nhap: kiem tra rong, kiem tra tai khoan/mat khau, kiem tra trang thai khoa,
++     * luu vai tro vao UserContext roi moi mo man hinh chinh.
++     */
++    private void handleLogin() {
++        hideMessage();
++
++        String username = txtTaiKhoan.getText() == null ? "" : txtTaiKhoan.getText().trim();
++        String password = txtMatKhau.getText() == null ? "" : txtMatKhau.getText();
++
++        if (username.isEmpty() || password.isEmpty()) {
++            showMessage("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
++            return;
++        }
++
++        AccountModel account;
++        try {
++            account = AccountDAO.authenticate(username, password);
++        } catch (SQLException exception) {
++            exception.printStackTrace();
++            showMessage("Không kết nối được cơ sở dữ liệu. Vui lòng thử lại sau.");
++            return;
++        }
++
++        if (account == null) {
++            showMessage("Sai tên đăng nhập hoặc mật khẩu.");
++            return;
++        }
++
++        if ("Đã khóa".equals(account.getStatus())) {
++            showMessage("Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.");
++            return;
++        }
++
++        Role role;
++        try {
++            role = Role.valueOf(account.getRoleId());
++        } catch (IllegalArgumentException | NullPointerException exception) {
++            showMessage("Tài khoản chưa được phân quyền hợp lệ. Vui lòng liên hệ quản trị viên.");
++            return;
++        }
++
++        UserContext.getInstance().setUser(
++                account.getEmployeeId(),
++                account.getUsername(),
++                role
++        );
++        openMainScreen();
+     }
+ 
+     private void openMainScreen() {
+diff --git a/ui/src/main/java/com/example/controllers/MenuController.java b/ui/src/main/java/com/example/controllers/MenuController.java
+index 28bb96d..011efba 100644
+--- a/ui/src/main/java/com/example/controllers/MenuController.java
++++ b/ui/src/main/java/com/example/controllers/MenuController.java
+@@ -39,6 +39,37 @@ public class MenuController {
+ 
+     private HBox currentActiveItem;
+ 
++    /**
++     * UC02 - Chi hien cac chuc nang phu hop voi vai tro (theo bang tac nhan cua bao cao):
++     * UC01/UC12: Admin; UC03/UC04/UC05/UC07: Admin, Quan ly; UC08: Admin, Y ta (them Bac si de
++     * bac si mo duoc phieu kham tu danh sach); UC10: Admin, Bac si, Y ta; UC06/UC14: moi vai tro.
++     */
++    private void applyRolePermissions(com.example.model.Role role) {
++        boolean admin = role == com.example.model.Role.ADMIN;
++        boolean manager = role == com.example.model.Role.MANAGER;
++        boolean doctor = role == com.example.model.Role.DOCTOR;
++        boolean nurse = role == com.example.model.Role.NURSE;
++
++        setMenuItemVisible(btnDashboard, role != null);
++        setMenuItemVisible(btnPatients, admin || manager || doctor || nurse);
++        setMenuItemVisible(btnAppointment, admin || nurse || doctor);
++        setMenuItemVisible(btnMedicalReport, admin || doctor || nurse);
++        setMenuItemVisible(btnMedicine, admin || manager);
++        setMenuItemVisible(btnStaff, admin || manager);
++        setMenuItemVisible(btnDutySchedule, admin || manager);
++        setMenuItemVisible(btnAnalytics, admin || manager);
++        setMenuItemVisible(btnAccounts, admin);
++        setMenuItemVisible(btnRules, admin);
++        setMenuItemVisible(btnMyprofile, role != null);
++    }
++
++    private void setMenuItemVisible(HBox item, boolean visible) {
++        if (item != null) {
++            item.setVisible(visible);
++            item.setManaged(visible);
++        }
++    }
++
+     @FXML
+     private void initialize() {
+         if (lblHeaderTitle != null) {
+@@ -74,6 +105,8 @@ public class MenuController {
+ 
+         setItemText(btnLogout, "Đăng xuất");
+ 
++        applyRolePermissions(userContext.getRole());
++
+         btnDashboard.setOnMouseClicked(
+                 event -> openDashboard()
+         );
+diff --git a/ui/src/main/java/com/example/model/AppointmentRow.java b/ui/src/main/java/com/example/model/AppointmentRow.java
+new file mode 100644
+index 0000000..1c0a912
+--- /dev/null
++++ b/ui/src/main/java/com/example/model/AppointmentRow.java
+@@ -0,0 +1,16 @@
++package com.example.model;
++
++/** Mot dong trong danh sach kham benh trong ngay (UC08). */
++public record AppointmentRow(
++        String maKhamBenh,
++        String maBenhNhan,
++        String hoTen,
++        String gioiTinh,
++        String namSinh,
++        String diaChi,
++        boolean daKham
++) {
++    public String status() {
++        return daKham ? "Đã khám" : "Đang chờ";
++    }
++}
+diff --git a/ui/src/main/java/com/example/model/PatientModel.java b/ui/src/main/java/com/example/model/PatientModel.java
+index b4f1478..635af5a 100644
+--- a/ui/src/main/java/com/example/model/PatientModel.java
++++ b/ui/src/main/java/com/example/model/PatientModel.java
+@@ -70,4 +70,9 @@ public class PatientModel {
+     public void setDiaChi(String diaChi) {
+         this.diaChi = diaChi;
+     }
++
++    @Override
++    public String toString() {
++        return maBenhNhan + " — " + hoTen;
++    }
+ }
+diff --git a/ui/src/main/java/com/example/service/AppointmentService.java b/ui/src/main/java/com/example/service/AppointmentService.java
+new file mode 100644
+index 0000000..359e820
+--- /dev/null
++++ b/ui/src/main/java/com/example/service/AppointmentService.java
+@@ -0,0 +1,134 @@
++package com.example.service;
++
++import com.example.DAO.HenKhamBenhDAO;
++import com.example.DAO.PatientDAO;
++import com.example.DAO.QuiDinhDAO;
++import com.example.model.AppointmentModel;
++import com.example.model.AppointmentRow;
++import com.example.model.FilterDate;
++import com.example.model.PatientModel;
++import com.example.model.Role;
++import com.example.model.UserContext;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.LocalTime;
++import java.time.temporal.ChronoUnit;
++import java.util.List;
++
++/**
++ * UC08 - Quan ly danh sach kham benh trong ngay.
++ * Ap dung QD1: moi ngay kham toi da N benh nhan (tham so MAX_PATIENT_PER_DAY, mac dinh 40).
++ * Cac ham them/xoa tra ve null neu thanh cong, nguoc lai tra ve thong bao loi cho nguoi dung.
++ */
++public final class AppointmentService {
++    public static final int DEFAULT_MAX_PATIENTS_PER_DAY = 40;
++
++    private AppointmentService() {}
++
++    public static int getMaxPatientsPerDay() {
++        BigDecimal value = QuiDinhDAO.getGiaTri("MAX_PATIENT_PER_DAY");
++        return value != null ? value.intValue() : DEFAULT_MAX_PATIENTS_PER_DAY;
++    }
++
++    public static int countPatients(LocalDate date) {
++        return HenKhamBenhDAO.countDistinctPatientsByDate(FilterDate.fromLocalDate(date));
++    }
++
++    public static List<AppointmentRow> getDailyList(LocalDate date) {
++        return HenKhamBenhDAO.getRowsByDate(date);
++    }
++
++    public static String nextPatientId() {
++        return "BN" + String.format("%04d", PatientDAO.getNextIdNumber("BN"));
++    }
++
++    public static String nextAppointmentId() {
++        return "KB" + String.format("%04d", HenKhamBenhDAO.getNextIdNumber("KB"));
++    }
++
++    /**
++     * Them benh nhan vao danh sach kham cua ngay {@code date}.
++     * Neu {@code newPatient} la true thi tao ho so benh nhan moi truoc (UC06).
++     */
++    public static String addToDailyList(PatientModel patient, boolean newPatient,
++                                        String lyDoKham, LocalDate date) {
++        if (patient == null || isBlank(patient.getMaBenhNhan())) {
++            return "Vui lòng chọn hoặc nhập thông tin bệnh nhân.";
++        }
++        if (date == null || date.isBefore(LocalDate.now())) {
++            return "Không thể lập danh sách khám cho ngày đã qua.";
++        }
++        if (newPatient) {
++            if (isBlank(patient.getHoTen())) {
++                return "Vui lòng nhập họ tên bệnh nhân.";
++            }
++            if (isBlank(patient.getGioiTinh())) {
++                return "Vui lòng chọn giới tính.";
++            }
++            if (patient.getNgaySinh() == null) {
++                return "Vui lòng nhập năm sinh hợp lệ.";
++            }
++        }
++
++        if (HenKhamBenhDAO.existsPatientOnDate(patient.getMaBenhNhan(), date)) {
++            return "Bệnh nhân này đã có trong danh sách khám của ngày " + date + ".";
++        }
++
++        int max = getMaxPatientsPerDay();
++        if (countPatients(date) >= max) {
++            return "Đã đạt số lượng bệnh nhân tối đa trong ngày (" + max + " bệnh nhân).";
++        }
++
++        String doctorId = pickDoctor(date);
++        if (doctorId == null) {
++            return "Chưa có bác sĩ nào để phân công. Vui lòng thêm bác sĩ hoặc lịch trực.";
++        }
++
++        if (newPatient && !PatientDAO.insert(patient)) {
++            return "Không lưu được hồ sơ bệnh nhân. Vui lòng kiểm tra lại thông tin.";
++        }
++
++        LocalTime start = date.equals(LocalDate.now())
++                ? LocalTime.now().truncatedTo(ChronoUnit.MINUTES)
++                : LocalTime.of(8, 0);
++        AppointmentModel model = new AppointmentModel();
++        model.setMaKhamBenh(nextAppointmentId());
++        model.setMaBenhNhan(patient.getMaBenhNhan());
++        model.setLyDoKham(isBlank(lyDoKham) ? "Khám bệnh" : lyDoKham.trim());
++        model.setNgayKham(date);
++        model.setGioBatDau(start);
++        model.setGioKetThuc(start.plusMinutes(30));
++        model.setMaBacSi(doctorId);
++
++        if (!HenKhamBenhDAO.insert(model)) {
++            return "Không thêm được vào danh sách khám. Vui lòng thử lại.";
++        }
++        return null;
++    }
++
++    public static String removeFromDailyList(AppointmentRow row) {
++        if (row == null) {
++            return "Vui lòng chọn một bệnh nhân trong danh sách.";
++        }
++        if (row.daKham() || HenKhamBenhDAO.hasMedicalReport(row.maKhamBenh())) {
++            return "Bệnh nhân đã có phiếu khám, không thể bỏ khỏi danh sách.";
++        }
++        return HenKhamBenhDAO.delete(row.maKhamBenh())
++                ? null
++                : "Không bỏ được bệnh nhân khỏi danh sách.";
++    }
++
++    /** Bac si dang dang nhap thi chinh ho phu trach; nguoc lai lay bac si truc trong ngay. */
++    private static String pickDoctor(LocalDate date) {
++        UserContext user = UserContext.getInstance();
++        if (user.getRole() == Role.DOCTOR && user.getUserId() != null) {
++            return user.getUserId();
++        }
++        return HenKhamBenhDAO.findDoctorForDate(date);
++    }
++
++    private static boolean isBlank(String value) {
++        return value == null || value.isBlank();
++    }
++}
+diff --git a/ui/src/main/java/com/example/utils/PasswordUtil.java b/ui/src/main/java/com/example/utils/PasswordUtil.java
+new file mode 100644
+index 0000000..f5543bd
+--- /dev/null
++++ b/ui/src/main/java/com/example/utils/PasswordUtil.java
+@@ -0,0 +1,38 @@
++package com.example.utils;
++
++import java.nio.charset.StandardCharsets;
++import java.security.MessageDigest;
++import java.security.NoSuchAlgorithmException;
++
++/**
++ * Ma hoa mat khau (SHA-256, dang hex 64 ky tu) theo yeu cau bao mat cua UC02.
++ */
++public final class PasswordUtil {
++    private PasswordUtil() {}
++
++    public static String hash(String rawPassword) {
++        try {
++            MessageDigest digest = MessageDigest.getInstance("SHA-256");
++            byte[] bytes = digest.digest(rawPassword.getBytes(StandardCharsets.UTF_8));
++            StringBuilder sb = new StringBuilder(bytes.length * 2);
++            for (byte b : bytes) {
++                sb.append(String.format("%02x", b));
++            }
++            return sb.toString();
++        } catch (NoSuchAlgorithmException e) {
++            throw new IllegalStateException("SHA-256 khong kha dung", e);
++        }
++    }
++
++    public static boolean isHashed(String value) {
++        return value != null && value.matches("[0-9a-f]{64}");
++    }
++
++    /** Bam mat khau neu chua bam (tranh bam 2 lan khi form doc ra roi ghi lai). */
++    public static String hashIfNeeded(String value) {
++        if (value == null || value.isEmpty() || isHashed(value)) {
++            return value;
++        }
++        return hash(value);
++    }
++}
