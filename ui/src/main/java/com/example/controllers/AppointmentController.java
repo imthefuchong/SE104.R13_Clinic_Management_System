@@ -4,6 +4,7 @@ import com.example.model.AppointmentRow;
 import com.example.model.Role;
 import com.example.model.UserContext;
 import com.example.service.AppointmentService;
+import com.example.service.ExamService;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
@@ -12,6 +13,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
@@ -42,6 +44,7 @@ public class AppointmentController {
     @FXML private TableColumn<AppointmentRow, String> colBirthYear;
     @FXML private TableColumn<AppointmentRow, String> colAddress;
     @FXML private TableColumn<AppointmentRow, String> colStatus;
+    @FXML private Button btnMedicalReport;
 
     private LocalDate examDate = LocalDate.now();
 
@@ -65,8 +68,72 @@ public class AppointmentController {
                 TableView.CONSTRAINED_RESIZE_POLICY
         );
 
+        // UC10: nhấp đúp vào bệnh nhân để lập hoặc xem phiếu khám
+        tblAppointments.setRowFactory(table -> {
+            javafx.scene.control.TableRow<AppointmentRow> row = new javafx.scene.control.TableRow<>();
+            row.setOnMouseClicked(event -> {
+                if (event.getClickCount() == 2 && !row.isEmpty()) {
+                    openMedicalReport(row.getItem());
+                }
+            });
+            return row;
+        });
+
         refreshList();
         updateDateLabel();
+    }
+
+    @FXML
+    private void handleOpenMedicalReport() {
+        AppointmentRow selected = tblAppointments.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            showMessage("Vui lòng chọn một bệnh nhân trong danh sách.");
+            return;
+        }
+        openMedicalReport(selected);
+    }
+
+    /**
+     * Bệnh nhân "Đang chờ": bác sĩ/admin lập phiếu mới (y tá không lập được).
+     * Bệnh nhân "Đã khám": mở phiếu đã lập; y tá/admin thanh toán hóa đơn tại đây.
+     */
+    private void openMedicalReport(AppointmentRow row) {
+        Role role = UserContext.getInstance().getRole();
+        if (!row.daKham()) {
+            if (!ExamService.canEditReport(role)) {
+                showMessage("Bệnh nhân chưa được khám. Chỉ bác sĩ hoặc quản trị viên mới lập được phiếu khám.");
+                return;
+            }
+            if (examDate.isAfter(LocalDate.now())) {
+                showMessage("Chưa đến ngày khám, chưa thể lập phiếu khám.");
+                return;
+            }
+        }
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/medical_report.fxml"));
+            Parent root = loader.load();
+            MedicalReportController controller = loader.getController();
+            controller.setOnSaved(this::refreshList);
+            if (row.daKham()) {
+                controller.loadMedicalReportByMaKhamBenh(row.maKhamBenh());
+            } else {
+                controller.initNewReport(row.maKhamBenh());
+            }
+
+            Stage dialog = new Stage();
+            dialog.initOwner(tblAppointments.getScene().getWindow());
+            dialog.initModality(Modality.WINDOW_MODAL);
+            dialog.setTitle("Phiếu khám bệnh - " + row.hoTen());
+            var bounds = Screen.getPrimary().getVisualBounds();
+            dialog.setScene(new Scene(root,
+                    Math.min(900, bounds.getWidth() - 60),
+                    Math.min(760, bounds.getHeight() - 60)));
+            dialog.showAndWait();
+            refreshList();
+        } catch (Exception exception) {
+            exception.printStackTrace();
+            showMessage("Chưa mở được phiếu khám. Xem lỗi chi tiết trong Terminal.");
+        }
     }
 
     private void configureColumn(

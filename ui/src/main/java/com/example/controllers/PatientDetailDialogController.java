@@ -5,6 +5,8 @@ import com.example.DAO.PatientDAO;
 import com.example.model.BillModel;
 import com.example.model.MedicalReportModel;
 import com.example.model.PatientModel;
+import com.example.service.AppointmentService;
+import com.example.service.PatientService;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -27,6 +29,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 public class PatientDetailDialogController {
+    @FXML
+    private Label lblTitle;
     @FXML
     private TextField tfName;
     @FXML
@@ -62,6 +66,8 @@ public class PatientDetailDialogController {
     private Runnable onDataChanged;
     private ObservableList<MedicalReportModel> MedicalReportList;
     private SortedList<MedicalReportModel> MedicalReportData;
+    /** true khi form đang dùng để thêm bệnh nhân mới (UC06). */
+    private boolean newPatientMode;
 
     public void setDataChangeListener(PatientDataChangeListener listener) {
         this.dataChangeListener = listener;
@@ -211,6 +217,24 @@ public class PatientDetailDialogController {
         }
     }
 
+    /** UC06 - Mở form trống để thêm bệnh nhân, mã bệnh nhân sinh tự động. */
+    public void setNewPatientMode() {
+        newPatientMode = true;
+        currentPatient = null;
+        if (lblTitle != null) {
+            lblTitle.setText("Thêm bệnh nhân mới");
+        }
+        tfId.setText(AppointmentService.nextPatientId());
+        tfName.clear();
+        tfPhone.clear();
+        tfAddress.clear();
+        dpBirth.setValue(null);
+        btnMale.setSelected(true);
+        // Bệnh nhân mới chưa có lịch sử khám
+        tvKhamBenh.setVisible(false);
+        tvKhamBenh.setManaged(false);
+    }
+
     public void setOnDataChanged(Runnable onDataChanged) {
         this.onDataChanged = onDataChanged;
     }
@@ -226,28 +250,29 @@ public class PatientDetailDialogController {
             // Lấy dữ liệu từ UI
             String hoTen = tfName.getText().trim();
             String soDienThoai = tfPhone.getText().trim();
-            String diaChi = tfAddress.getText().trim();
+            String diaChi = tfAddress.getText() == null ? "" : tfAddress.getText().trim();
             LocalDate ngaySinh = dpBirth.getValue();
             String gioiTinh = btnMale.isSelected() ? "Nam" : "Nữ";
 
-            // Cập nhật thông tin vào model hiện tại
-            currentPatient.setHoTen(hoTen);
-            currentPatient.setSoDienThoai(soDienThoai);
-            currentPatient.setDiaChi(diaChi);
-            currentPatient.setNgaySinh(ngaySinh);
-            currentPatient.setGioiTinh(gioiTinh);
+            // Tạo bản sao để nếu lưu thất bại thì dữ liệu trên bảng không bị đổi
+            String maBenhNhan = newPatientMode ? tfId.getText() : currentPatient.getMaBenhNhan();
+            PatientModel patient = new PatientModel(maBenhNhan, hoTen, ngaySinh, soDienThoai, gioiTinh, diaChi);
 
-            // Gọi DAO để update database
-            boolean success = PatientDAO.update(currentPatient);
+            // Gọi service để kiểm tra lại và ghi database
+            String error = newPatientMode
+                    ? PatientService.addPatient(patient)
+                    : PatientService.updatePatient(patient);
 
-            if (success) {
-                // Hiển thị thông báo thành công
+            if (error == null) {
+                currentPatient = patient;
                 showAlert(Alert.AlertType.INFORMATION, "Thành công",
-                        "Cập nhật thông tin bệnh nhân thành công!");
+                        newPatientMode
+                                ? "Đã thêm bệnh nhân " + patient.getMaBenhNhan() + "."
+                                : "Cập nhật thông tin bệnh nhân thành công!");
 
                 // THÔNG BÁO CHO PatientController ĐỂ REFRESH DỮ LIỆU
                 if (dataChangeListener != null) {
-                    dataChangeListener.onDataChanged(currentPatient, "UPDATE");
+                    dataChangeListener.onDataChanged(patient, newPatientMode ? "INSERT" : "UPDATE");
                 }
 
                 // Đóng dialog
@@ -255,9 +280,7 @@ public class PatientDetailDialogController {
                     dialogStage.close();
                 }
             } else {
-                // Hiển thị thông báo lỗi
-                showAlert(Alert.AlertType.ERROR, "Lỗi",
-                        "Không thể cập nhật thông tin bệnh nhân. Vui lòng thử lại!");
+                showAlert(Alert.AlertType.ERROR, "Lỗi", error);
             }
 
         } catch (Exception e) {
@@ -268,44 +291,13 @@ public class PatientDetailDialogController {
     }
 
     private boolean validateInput() {
-        StringBuilder errorMessage = new StringBuilder();
-
-        // Kiểm tra họ tên
-        if (tfName.getText() == null || tfName.getText().trim().isEmpty()) {
-            errorMessage.append("Vui lòng nhập họ tên!\n");
-        }
-
-        // Kiểm tra số điện thoại
-        if (tfPhone.getText() == null || tfPhone.getText().trim().isEmpty()) {
-            errorMessage.append("Vui lòng nhập số điện thoại!\n");
-        } else if (!tfPhone.getText().trim().matches("\\d{10,11}")) {
-            errorMessage.append("Số điện thoại phải có 10-11 chữ số!\n");
-        }
-
-        if (tfAddress.getText() == null || tfAddress.getText().trim().isEmpty()) {
-            errorMessage.append("Vui lòng nhập địa chỉ!\n");
-        } else if (tfAddress.getText().trim().length() > 100) {
-            errorMessage.append("Địa chỉ không được vượt quá 100 ký tự!\n");
-        }
-
-        // Kiểm tra ngày sinh
-        if (dpBirth.getValue() == null) {
-            errorMessage.append("Vui lòng chọn ngày sinh!\n");
-        } else if (dpBirth.getValue().isAfter(LocalDate.now())) {
-            errorMessage.append("Ngày sinh không thể là tương lai!\n");
-        }
-
-        // Kiểm tra giới tính
-        if (!btnMale.isSelected() && !btnFemale.isSelected()) {
-            errorMessage.append("Vui lòng chọn giới tính!\n");
-        }
-
-        if (errorMessage.length() > 0) {
-            showAlert(Alert.AlertType.WARNING, "Dữ liệu không hợp lệ",
-                    errorMessage.toString());
+        String gioiTinh = btnMale.isSelected() ? "Nam" : (btnFemale.isSelected() ? "Nữ" : null);
+        String error = PatientService.validate(tfName.getText(), tfPhone.getText(),
+                dpBirth.getValue(), gioiTinh, tfAddress.getText());
+        if (error != null) {
+            showAlert(Alert.AlertType.WARNING, "Dữ liệu không hợp lệ", error);
             return false;
         }
-
         return true;
     }
 

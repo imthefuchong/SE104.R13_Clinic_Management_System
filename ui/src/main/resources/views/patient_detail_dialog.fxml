@@ -21,7 +21,7 @@
       fx:controller="com.example.controllers.PatientDetailDialogController">
 
     <!-- Tiêu đề form bệnh nhân chuẩn PDF -->
-    <Label style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1E293B;"
+    <Label fx:id="lblTitle" style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1E293B;"
            text="Chi tiết bệnh nhân" />
 
     <!-- Form 2 cột -->

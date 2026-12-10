@@ -54,7 +54,7 @@
 
                             <!-- Hàng 0: Mã phiếu khám & Ngày lập -->
                             <Label text="Mã phiếu khám:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
-                            <TextField fx:id="tfMaPhieuKham" editable="false" promptText="PKB016" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                            <TextField fx:id="tfMaPhieuKham" editable="false" promptText="Tự sinh khi lưu" GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
                             <Label text="Ngày lập phiếu:" GridPane.columnIndex="2" GridPane.rowIndex="0" />
                             <TextField fx:id="tfNgayLap" editable="false" promptText="15/07/2025" GridPane.columnIndex="3" GridPane.rowIndex="0" />
@@ -81,16 +81,16 @@
                             <TextField fx:id="tfTenBacSi" editable="false" promptText="Bác sĩ phụ trách" GridPane.columnIndex="3" GridPane.rowIndex="3" />
 
                             <!-- Hàng 4: Triệu chứng -->
-                            <Label text="Triệu chứng:" GridPane.columnIndex="0" GridPane.rowIndex="4" />
+                            <Label text="Triệu chứng (*):" GridPane.columnIndex="0" GridPane.rowIndex="4" />
                             <TextField fx:id="tfLyDoKham" promptText="Nhập triệu chứng khám bệnh" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="4" />
 
                             <!-- Hàng 5: Loại bệnh dự đoán (PDF trang 26) -->
                             <Label text="Loại bệnh dự đoán:" GridPane.columnIndex="0" GridPane.rowIndex="5" />
-                            <ComboBox fx:id="cbLoaiBenhDuDoan" maxWidth="Infinity" promptText="--Chọn loại bệnh dự đoán--" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="5" />
+                            <ComboBox fx:id="cbLoaiBenhDuDoan" editable="true" maxWidth="Infinity" promptText="--Chọn loại bệnh dự đoán--" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="5" />
 
                             <!-- Hàng 6: Chẩn đoán (PDF trang 26) -->
-                            <Label text="Chẩn đoán:" GridPane.columnIndex="0" GridPane.rowIndex="6" />
-                            <ComboBox fx:id="cbChanDoan" maxWidth="Infinity" promptText="--Chọn chẩn đoán--" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="6" />
+                            <Label text="Chẩn đoán (*):" GridPane.columnIndex="0" GridPane.rowIndex="6" />
+                            <ComboBox fx:id="cbChanDoan" editable="true" maxWidth="Infinity" promptText="--Chọn chẩn đoán--" GridPane.columnIndex="1" GridPane.columnSpan="3" GridPane.rowIndex="6" />
 
                             <!-- Ẩn TextArea để giữ tương thích Controller -->
                             <TextArea fx:id="txtChanDoan" managed="false" visible="false" />
@@ -114,7 +114,7 @@
                                     <TableColumn fx:id="colGhiChu" prefWidth="140.0" text="Ghi chú" />
                                 </columns>
                                 <placeholder>
-                                    <Label style="-fx-text-fill: #94A3B8;" text="Chưa có thuốc nào trong đơn" />
+                                    <Label style="-fx-text-fill: #94A3B8;" text="Chưa có thuốc nào trong đơn (chuột phải vào dòng để xóa thuốc)" />
                                 </placeholder>
                             </TableView>
                         </VBox>
@@ -136,14 +136,23 @@
                             <TextField fx:id="tfTienKham" editable="false" prefWidth="150.0"
                                        GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
-                            <Label style="-fx-font-weight: bold; -fx-font-size: 14px;" text="Tổng tiền:"
+                            <Label style="-fx-font-weight: bold; -fx-font-size: 14px;" text="Tiền thuốc:"
                                    GridPane.columnIndex="2" GridPane.rowIndex="0" />
-                            <TextField fx:id="tfTongTien" editable="false" prefWidth="150.0"
-                                       style="-fx-text-fill: #E53E3E; -fx-font-weight: bold; -fx-font-size: 14px;"
+                            <TextField fx:id="tfTienThuoc" editable="false" prefWidth="150.0"
                                        GridPane.columnIndex="3" GridPane.rowIndex="0" />
 
+                            <Label style="-fx-font-weight: bold; -fx-font-size: 14px;" text="Tổng tiền:"
+                                   GridPane.columnIndex="2" GridPane.rowIndex="1" />
+                            <TextField fx:id="tfTongTien" editable="false" prefWidth="150.0"
+                                       style="-fx-text-fill: #E53E3E; -fx-font-weight: bold; -fx-font-size: 14px;"
+                                       GridPane.columnIndex="3" GridPane.rowIndex="1" />
+
+                            <Label style="-fx-font-weight: bold; -fx-font-size: 14px;" text="Hóa đơn:"
+                                   GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                            <Label fx:id="lblTrangThaiHoaDon" style="-fx-font-size: 13.5px; -fx-text-fill: #64748B;"
+                                   text="Chưa lập hóa đơn" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+
                             <TextField fx:id="tfNgayHoaDon" managed="false" visible="false" />
-                            <TextField fx:id="tfTienThuoc" managed="false" visible="false" />
                         </GridPane>
                     </TitledPane>
                 </VBox>
@@ -155,6 +164,7 @@
     <bottom>
         <HBox alignment="CENTER_RIGHT" spacing="12.0">
             <padding><Insets top="14.0" /></padding>
+            <Button fx:id="btnThanhToan" styleClass="btn-blue" text="💳 Thanh toán" />
             <Button fx:id="btnLuuPhieu" styleClass="btn-primary" text="💾 Lưu phiếu" />
             <Button fx:id="btnInPhieu" styleClass="btn-secondary" text="🖨 In phiếu" />
             <Button fx:id="btnXuatPdf" managed="false" styleClass="btn-secondary"

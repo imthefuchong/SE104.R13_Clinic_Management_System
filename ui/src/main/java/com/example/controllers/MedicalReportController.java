@@ -1,6 +1,10 @@
 package com.example.controllers;
 
+import com.example.DAO.BillDAO;
+import com.example.DAO.DonThuocDAO;
+import com.example.DAO.MedicalReportDAO;
 import com.example.model.*;
+import com.example.service.ExamService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.beans.property.ReadOnlyStringWrapper;
@@ -9,26 +13,31 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
-import com.itextpdf.kernel.pdf.PdfWriter;
-import com.itextpdf.kernel.pdf.PdfDocument;
-import com.itextpdf.layout.Document;
-import com.itextpdf.layout.element.Paragraph;
-import com.itextpdf.layout.element.Table;
-import com.itextpdf.layout.element.Cell;
 import java.io.File;
-import java.io.IOException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import com.itextpdf.io.font.PdfEncodings;
-import com.itextpdf.kernel.font.PdfFont;
-import com.itextpdf.kernel.font.PdfFontFactory;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.awt.Desktop;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.printing.PDFPageable;
 import java.awt.print.PrinterJob;
-import com.example.controllers.MedicineSelectionDialogController;
 
+/**
+ * UC10 - Lap phieu kham, UC11 - Lap don thuoc, UC09 - Thanh toan hoa don.
+ *
+ * Don thuoc chi nam trong bo nho (danhSachThuoc) cho toi khi bam "Luu phieu";
+ * ExamService.saveExam ghi phieu + don thuoc + hoa don va tru ton kho trong mot transaction.
+ * Dong cua so khi chua luu thi khong co gi bi ghi, ton kho khong doi.
+ *
+ * Quyen: Bac si, Admin lap/sua phieu; Y ta, Quan ly chi xem. Y ta, Admin bam "Thanh toan".
+ * Hoa don da thanh toan thi phieu chi con xem.
+ */
 public class MedicalReportController implements MedicineDataChangeListener {
 
     @FXML private TextField tfMaPhieuKham, tfMaBenhNhan, tfHoTen, tfNgaySinh, tfGioiTinh,
@@ -37,250 +46,295 @@ public class MedicalReportController implements MedicineDataChangeListener {
     @FXML private ComboBox<String> cbLoaiBenhDuDoan;
     @FXML private ComboBox<String> cbChanDoan;
     @FXML private TextField tfNgayHoaDon, tfTienThuoc, tfTienKham, tfTongTien;
+    @FXML private Label lblTrangThaiHoaDon;
     @FXML private TableView<MedicineModel> tableThuocHoaDon;
     @FXML private TableColumn<MedicineModel, String> colSTT;
     @FXML private TableColumn<MedicineModel, String> colTenThuoc;
     @FXML private TableColumn<MedicineModel, String> colLieuDung;
     @FXML private TableColumn<MedicineModel, Integer> colSoLuong;
     @FXML private TableColumn<MedicineModel, String> colGhiChu;
-    @FXML private Button btnThemThuoc, btnLuuPhieu, btnInPhieu, btnXuatPdf;
+    @FXML private Button btnThemThuoc, btnLuuPhieu, btnInPhieu, btnXuatPdf, btnThanhToan;
 
-    private ObservableList<MedicineModel> danhSachThuoc = FXCollections.observableArrayList();
+    private final ObservableList<MedicineModel> danhSachThuoc = FXCollections.observableArrayList();
     private final DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    /** Phieu dang mo; maPhieuKham == null nghia la phieu moi chua luu. */
+    private MedicalReportModel report;
+    /** Hoa don cua phieu (null neu phieu chua luu). */
+    private BillModel bill;
+    /** So luong tung thuoc da duoc luu trong don (da tru kho), dung de tinh so con duoc ke khi sua. */
+    private final Map<String, Integer> savedQuantities = new HashMap<>();
+    private double tienKham;
+    private boolean editable;
+    private Runnable onSaved;
 
     @FXML
     private void initialize() {
         setupMedicineTable();
 
-        if (cbLoaiBenhDuDoan != null) {
-            cbLoaiBenhDuDoan.getItems().addAll("Cảm cúm", "Viêm xoang", "Đau dạ dày", "Tăng huyết áp", "Viêm họng");
-        }
-        if (cbChanDoan != null) {
-            cbChanDoan.getItems().addAll("Viêm đường hô hấp trên", "Cảm sốt siêu vi", "Rối loạn tiêu hóa", "Đau đầu căng thẳng");
-        }
+        cbLoaiBenhDuDoan.getItems().addAll("Cảm cúm", "Viêm xoang", "Đau dạ dày", "Tăng huyết áp", "Viêm họng");
+        cbChanDoan.getItems().addAll("Viêm đường hô hấp trên", "Cảm sốt siêu vi", "Rối loạn tiêu hóa", "Đau đầu căng thẳng");
 
-        loadDemoReport();
         setupButtons();
-        handlePermission();
+        // Chua co du lieu thi khoa het, cho toi khi initNewReport / loadMedicalReportByMaKhamBenh
+        applyPermission();
     }
 
-    public void loadDemoReport() {
-        tfMaPhieuKham.setText("PKB016");
-        tfNgayLap.setText("10/11/2026");
-        tfMaBenhNhan.setText("BN001");
-        tfHoTen.setText("Bệnh nhân mẫu 01");
-        tfNgaySinh.setText("01/01/2000");
-        tfGioiTinh.setText("Nam");
-        tfSoDienThoai.setText("0900000001");
-        tfTenBacSi.setText("Bác sĩ Nguyễn Văn A");
-        tfLyDoKham.setText("Triệu chứng minh họa");
-        cbLoaiBenhDuDoan.setValue("Loại bệnh 1");
-        cbChanDoan.setValue("Chẩn đoán minh họa");
-        txtChanDoan.setText("Chẩn đoán minh họa");
-        tfNgayHoaDon.setText("10/11/2026");
-        tfTienKham.setText("150000");
-
-        danhSachThuoc.clear();
-        updateTongTien();
+    public void setOnSaved(Runnable onSaved) {
+        this.onSaved = onSaved;
     }
 
-    public void setData(MedicalReportModel report, BillModel bill) {
-        tfMaPhieuKham.setText(report.getMaPhieuKham());
-        tfMaBenhNhan.setText(report.getMaBenhNhan());
-        tfHoTen.setText(report.getHoTen());
-        if (report.getNgaySinh() != null) {
-            tfNgaySinh.setText(report.getNgaySinh().format(fmt));
-        } else {
-            tfNgaySinh.setText("");
-        }
+    // ===================== Nap du lieu =====================
 
-        tfGioiTinh.setText(report.getGioiTinh());
-        tfSoDienThoai.setText(report.getSoDienThoai());
-        tfTenBacSi.setText(report.getTenBacSi());
-        tfLyDoKham.setText(report.getLyDoKham());
-        if (report.getNgayLap() != null) {
-            tfNgayLap.setText(report.getNgayLap().toLocalDate().format(fmt));
-        } else {
-            tfNgayLap.setText("");
+    /**
+     * UC10 - Lap phieu kham tu mot dong trong danh sach kham.
+     * Neu luot kham da co phieu thi mo phieu do.
+     */
+    public void initNewReport(String maKhamBenh) {
+        if (com.example.DAO.HenKhamBenhDAO.hasMedicalReport(maKhamBenh)) {
+            loadMedicalReportByMaKhamBenh(maKhamBenh);
+            return;
         }
-        txtChanDoan.setText(report.getChanDoan());
-
-        if (bill != null) {
-            tfNgayHoaDon.setText(bill.getNgayLapDon().format(fmt));
-            double tienThuoc = 0;
-            if (bill.getDanhSachThuoc() != null) {
-                tienThuoc = bill.getDanhSachThuoc().stream().mapToDouble(thuoc -> thuoc.getGiaTien() * thuoc.getSoLuong()).sum();
-                danhSachThuoc.setAll(bill.getDanhSachThuoc());
-                System.out.println(bill.getDanhSachThuoc().size());
-            } else {
-                danhSachThuoc.clear();
+        MedicalReportModel draft = MedicalReportDAO.getDraftForAppointment(maKhamBenh);
+        if (draft == null) {
+            showAlert("Lỗi", "Không tìm thấy lượt khám " + maKhamBenh + ".", Alert.AlertType.ERROR);
+            return;
+        }
+        UserContext user = UserContext.getInstance();
+        if (user.getRole() == Role.DOCTOR && user.getUserId() != null) {
+            // Bac si dang dang nhap la nguoi kham
+            if (!user.getUserId().equals(draft.getMaBacSi())) {
+                draft.setMaBacSi(user.getUserId());
+                StaffModel doctor = com.example.DAO.StaffDAO.getByID(user.getUserId());
+                draft.setTenBacSi(doctor != null ? doctor.getFullName() : user.getUsername());
             }
-            tfTienThuoc.setText(String.format("%.0f", tienThuoc));
-            tfTienKham.setText(String.format("%.0f", bill.getTienKham()));
-            tfTongTien.setText(String.format("%.0f", bill.getTongTien()));
         }
-
-        setupMedicineTable();
-
-        setupButtons();
-        handlePermission();
+        draft.setNgayLap(LocalDateTime.now());
+        draft.setTienKham(ExamService.getTienKham());
+        report = draft;
+        bill = null;
+        savedQuantities.clear();
+        danhSachThuoc.clear();
+        showReport();
     }
 
-    private void setupMedicineTable() {
-        if (tableThuocHoaDon != null) {
-            tableThuocHoaDon.setItems(danhSachThuoc);
-        }
-        if (colSTT != null) {
-            colSTT.setCellValueFactory(row -> new ReadOnlyStringWrapper(""));
-            colSTT.setCellFactory(column -> new TableCell<>() {
-                @Override
-                protected void updateItem(String item, boolean empty) {
-                    super.updateItem(item, empty);
-                    setText(empty ? null : Integer.toString(getIndex() + 1));
-                }
-            });
-        }
-        if (colTenThuoc != null) {
-            colTenThuoc.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("tenThuoc"));
-        }
-        if (colLieuDung != null) {
-            colLieuDung.setCellValueFactory(row -> new ReadOnlyStringWrapper(
-                    row.getValue().getHuongDanSuDung()
-            ));
-        }
-        if (colSoLuong != null) {
-            colSoLuong.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("soLuong"));
-        }
-        if (colGhiChu != null) {
-            colGhiChu.setCellValueFactory(row -> new ReadOnlyStringWrapper(""));
-        }
-    }
-
-    // Phương thức mới: Load phiếu khám bệnh từ database dựa vào mã khám bệnh
+    // Load phiếu khám bệnh từ database dựa vào mã khám bệnh (lượt khám đã có phiếu)
     public void loadMedicalReportByMaKhamBenh(String maKhamBenh) {
         try {
-            MedicalReportModel report = com.example.DAO.MedicalReportDAO.getCompleteMedicalReportByMaKhamBenh(maKhamBenh);
-            if (report != null) {
-                BillModel bill = report.getHoaDon();
-                setData(report, bill);
-            } else {
+            MedicalReportModel loaded = MedicalReportDAO.getCompleteMedicalReportByMaKhamBenh(maKhamBenh);
+            if (loaded == null) {
                 showAlert("Lỗi", "Không tìm thấy phiếu khám bệnh với mã: " + maKhamBenh, Alert.AlertType.ERROR);
+                return;
             }
+            setData(loaded, BillDAO.getBillByPhieuKham(loaded.getMaPhieuKham()));
         } catch (Exception ex) {
             ex.printStackTrace();
             showAlert("Lỗi", "Không thể load phiếu khám bệnh: " + ex.getMessage(), Alert.AlertType.ERROR);
         }
     }
 
-    // Phương thức mới: Refresh danh sách thuốc từ database
-    public void refreshMedicineList() {
-        try {
-            String maPhieuKham = tfMaPhieuKham.getText();
-            if (maPhieuKham != null && !maPhieuKham.trim().isEmpty()) {
-                // Lấy lại thông tin hóa đơn từ database
-                String maHoaDon = getMaHoaDonByMaPhieuKham(maPhieuKham);
-                if (maHoaDon != null) {
-                    BillModel bill = com.example.DAO.BillDAO.getBillById(maHoaDon);
-                    if (bill != null && bill.getDanhSachThuoc() != null) {
-                        danhSachThuoc.setAll(bill.getDanhSachThuoc());
-                        // Cập nhật tổng tiền từ database thay vì tính toán local
-                        tfTienThuoc.setText(String.format("%.0f", bill.getDanhSachThuoc().stream()
-                                .mapToDouble(t -> t.getSoLuong() * t.getGiaTien()).sum()));
-                        try {
-                            double tienKham = Double.parseDouble(tfTienKham.getText());
-                            tfTongTien.setText(String.format("%.0f", bill.getTongTien()));
-                        } catch (NumberFormatException ex) {
-                            tfTongTien.setText(String.format("%.0f", bill.getTongTien()));
-                        }
-                    } else {
-                        // Nếu không có thuốc, reset về 0
-                        danhSachThuoc.clear();
-                        updateTongTien();
-                    }
-                }
-            }
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            showAlert("Lỗi", "Không thể refresh danh sách thuốc: " + ex.getMessage(), Alert.AlertType.ERROR);
+    public void setData(MedicalReportModel report, BillModel bill) {
+        this.report = report;
+        this.bill = bill;
+        List<MedicineModel> items = report.getMaPhieuKham() == null
+                ? List.of()
+                : DonThuocDAO.getItemsByPhieuKham(report.getMaPhieuKham());
+        danhSachThuoc.setAll(items);
+        savedQuantities.clear();
+        for (MedicineModel item : items) {
+            savedQuantities.merge(item.getMaThuoc(), item.getSoLuong(), Integer::sum);
         }
+        showReport();
     }
 
-    // Phương thức hỗ trợ: Lấy mã hóa đơn từ mã phiếu khám
-    private String getMaHoaDonByMaPhieuKham(String maPhieuKham) {
-        String sql = "SELECT MaHoaDon FROM HoaDon WHERE MaPhieuKham = ?";
-        try (java.sql.Connection conn = com.example.utils.DatabaseConnector.connect();
-             java.sql.PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, maPhieuKham);
-            java.sql.ResultSet rs = stmt.executeQuery();
-            if (rs.next()) {
-                return rs.getString("MaHoaDon");
-            }
-        } catch (java.sql.SQLException e) {
-            System.err.println("Lỗi khi lấy mã hóa đơn: " + e.getMessage());
-        }
-        return null;
+    /** Giu lai cho ExamHistoryController (K7 se thay bang du lieu that). Chi hien thi, khong luu duoc. */
+    public void loadDemoReport() {
+        report = null;
+        bill = null;
+        tfMaPhieuKham.setText("PK-DEMO");
+        tfNgayLap.setText(LocalDate.now().format(fmt));
+        tfMaBenhNhan.setText("BN-DEMO");
+        tfHoTen.setText("Bệnh nhân mẫu 01");
+        tfNgaySinh.setText("01/01/2000");
+        tfGioiTinh.setText("Nam");
+        tfSoDienThoai.setText("0900000001");
+        tfTenBacSi.setText("Bác sĩ mẫu");
+        tfLyDoKham.setText("Triệu chứng minh họa");
+        cbLoaiBenhDuDoan.setValue("Loại bệnh 1");
+        cbChanDoan.setValue("Chẩn đoán minh họa");
+        tienKham = ExamService.DEFAULT_TIEN_KHAM;
+        danhSachThuoc.clear();
+        updateTongTien();
+        applyPermission();
     }
 
-    private void setupButtons() {
-        btnLuuPhieu.setOnAction(eventLuu -> {
-            try {
-                MedicalReportModel report = new MedicalReportModel();
-                report.setMaPhieuKham(tfMaPhieuKham.getText());
-                report.setMaBenhNhan(tfMaBenhNhan.getText());
-                report.setHoTen(tfHoTen.getText());
-                report.setNgaySinh(java.time.LocalDate.parse(tfNgaySinh.getText(), fmt));
-                report.setGioiTinh(tfGioiTinh.getText());
-                report.setSoDienThoai(tfSoDienThoai.getText());
-                report.setTenBacSi(tfTenBacSi.getText());
-                report.setLyDoKham(tfLyDoKham.getText());
-                report.setChanDoan(txtChanDoan.getText());
-                java.time.LocalDateTime now = java.time.LocalDateTime.now();
-                report.setNgayKham(now);
-                double tienKham = Double.parseDouble(tfTienKham.getText());
-                if (tienKham < 0) throw new IllegalArgumentException("Tiền khám không thể âm!");
+    private void showReport() {
+        tfMaPhieuKham.setText(report.getMaPhieuKham() == null ? "" : report.getMaPhieuKham());
+        tfNgayLap.setText(report.getNgayLap() == null ? "" : report.getNgayLap().toLocalDate().format(fmt));
+        tfMaBenhNhan.setText(report.getMaBenhNhan());
+        tfHoTen.setText(report.getHoTen());
+        tfNgaySinh.setText(report.getNgaySinh() == null ? "" : report.getNgaySinh().format(fmt));
+        tfGioiTinh.setText(report.getGioiTinh());
+        tfSoDienThoai.setText(report.getSoDienThoai());
+        tfTenBacSi.setText(report.getTenBacSi());
+        tfLyDoKham.setText(report.getLyDoKham());
+        setComboText(cbLoaiBenhDuDoan, report.getKetQuaKham());
+        setComboText(cbChanDoan, report.getChanDoan());
+        txtChanDoan.setText(report.getChanDoan());
 
-                boolean reportSuccess = false;
-                boolean isUpdate = false;
-                try {
-                    MedicalReportModel existing = com.example.DAO.MedicalReportDAO.getByMaPhieuKham(tfMaPhieuKham.getText());
-                    if (existing == null) {
-                        reportSuccess = com.example.DAO.MedicalReportDAO.insertPhieuKhamBenh(report, now, now, "", "");
-                    } else {
-                        reportSuccess = com.example.DAO.MedicalReportDAO.updatePhieuKhamBenh(report, now, now, "", "", tienKham);
-                        isUpdate = true;
-                    }
-                } catch (Exception ex) {
-                    ex.printStackTrace();
-                    showAlert("Lỗi", "Lưu phiếu khám thất bại: " + ex.getMessage(), Alert.AlertType.ERROR);
-                    return;
-                }
+        tienKham = report.getTienKham() != null ? report.getTienKham() : ExamService.getTienKham();
+        if (bill != null && bill.getNgayLapDon() != null) {
+            tfNgayHoaDon.setText(bill.getNgayLapDon().format(fmt));
+        } else {
+            tfNgayHoaDon.clear();
+        }
+        updateTongTien();
+        applyPermission();
+    }
 
-                BillModel bill = new BillModel();
-                bill.setMaHoaDon("HD" + System.currentTimeMillis());
-                bill.setMaPhieuKham(tfMaPhieuKham.getText());
-                bill.setTienKham(tienKham);
-                bill.setTongTien(Double.parseDouble(tfTongTien.getText()));
-                bill.setDanhSachThuoc(danhSachThuoc);
-                bill.setNgayLapDon(now);
-                bill.setTrangThai("Đã lưu");
-                boolean billSuccess = com.example.DAO.BillDAO.insertBill(bill, "Hóa đơn khám bệnh", now);
+    // ===================== Bang don thuoc =====================
 
-                if (reportSuccess && billSuccess) {
-                    showAlert("Thành công", (isUpdate ? "Cập nhật" : "Lưu mới") + " phiếu khám và hóa đơn thành công!", Alert.AlertType.INFORMATION);
-                } else {
-                    showAlert("Thất bại", "Lưu phiếu khám hoặc hóa đơn thất bại!", Alert.AlertType.ERROR);
-                }
-                Stage stage = (Stage) btnLuuPhieu.getScene().getWindow();
-                stage.close();
-            } catch (NumberFormatException ex) {
-                showAlert("Lỗi", "Vui lòng nhập tiền khám hợp lệ!", Alert.AlertType.ERROR);
-            } catch (IllegalArgumentException ex) {
-                showAlert("Lỗi", ex.getMessage(), Alert.AlertType.ERROR);
-            } catch (Exception ex) {
-                ex.printStackTrace();
-                showAlert("Lỗi", "Lưu phiếu khám thất bại: " + ex.getMessage(), Alert.AlertType.ERROR);
+    private void setupMedicineTable() {
+        tableThuocHoaDon.setItems(danhSachThuoc);
+        colSTT.setCellValueFactory(row -> new ReadOnlyStringWrapper(""));
+        colSTT.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty ? null : Integer.toString(getIndex() + 1));
             }
         });
+        colTenThuoc.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("tenThuoc"));
+        colLieuDung.setCellValueFactory(row -> new ReadOnlyStringWrapper(row.getValue().getHuongDanSuDung()));
+        colSoLuong.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("soLuong"));
+        colGhiChu.setCellValueFactory(row -> new ReadOnlyStringWrapper(
+                String.format("%,.0f đ x %d", row.getValue().getGiaTien(), row.getValue().getSoLuong())));
+
+        // Xoa thuoc khoi don: chuot phai hoac phim Delete
+        tableThuocHoaDon.setRowFactory(table -> {
+            TableRow<MedicineModel> row = new TableRow<>();
+            MenuItem remove = new MenuItem("Xóa khỏi đơn thuốc");
+            remove.setOnAction(e -> removeMedicine(row.getItem()));
+            ContextMenu menu = new ContextMenu(remove);
+            row.contextMenuProperty().bind(javafx.beans.binding.Bindings
+                    .when(row.emptyProperty()).then((ContextMenu) null).otherwise(menu));
+            return row;
+        });
+        tableThuocHoaDon.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.DELETE || event.getCode() == KeyCode.BACK_SPACE) {
+                removeMedicine(tableThuocHoaDon.getSelectionModel().getSelectedItem());
+            }
+        });
+    }
+
+    private void removeMedicine(MedicineModel item) {
+        if (item == null || !editable) {
+            return;
+        }
+        danhSachThuoc.remove(item);
+        updateTongTien();
+    }
+
+    /** Them thuoc vao don (chua ghi database). Cung mot thuoc thi cong don so luong. */
+    private void addMedicine(MedicineModel medicine) {
+        if (!editable || medicine == null) {
+            return;
+        }
+        int available = availableToAdd(medicine.getMaThuoc());
+        if (medicine.getSoLuong() <= 0) {
+            showAlert("Lỗi", "Số lượng thuốc phải lớn hơn 0.", Alert.AlertType.ERROR);
+            return;
+        }
+        if (available < medicine.getSoLuong()) {
+            showAlert("Không đủ thuốc", "Thuốc " + medicine.getTenThuoc() + " chỉ còn có thể kê thêm "
+                    + Math.max(0, available) + " " + (medicine.getDonVi() == null ? "" : medicine.getDonVi()) + ".",
+                    Alert.AlertType.ERROR);
+            return;
+        }
+        for (int i = 0; i < danhSachThuoc.size(); i++) {
+            MedicineModel current = danhSachThuoc.get(i);
+            if (current.getMaThuoc().equals(medicine.getMaThuoc())) {
+                // Giu don gia da ke truoc do, cong them so luong
+                MedicineModel merged = ExamService.mergeItems(List.of(current, medicine)).get(0);
+                merged.setGiaTien(current.getGiaTien());
+                danhSachThuoc.set(i, merged);
+                updateTongTien();
+                return;
+            }
+        }
+        danhSachThuoc.add(medicine);
+        updateTongTien();
+    }
+
+    /**
+     * So luong thuoc con duoc ke them = ton kho hien tai + so da luu trong don cu (se duoc hoan lai khi luu)
+     * - so dang co trong don tren man hinh. ExamService van kiem tra lai trong transaction khi luu.
+     */
+    private int availableToAdd(String maThuoc) {
+        MedicineModel inStock = com.example.DAO.MedicineDAO.getMedicineById(maThuoc);
+        int stock = inStock == null ? 0 : inStock.getSoLuong();
+        return stock + extraAvailable(maThuoc);
+    }
+
+    /** Phan ngoai ton kho hien tai: so da luu trong don (se hoan lai) tru so dang ke tren man hinh. */
+    private int extraAvailable(String maThuoc) {
+        int inDraft = danhSachThuoc.stream()
+                .filter(t -> t.getMaThuoc().equals(maThuoc))
+                .mapToInt(MedicineModel::getSoLuong)
+                .sum();
+        return savedQuantities.getOrDefault(maThuoc, 0) - inDraft;
+    }
+
+    private void updateTongTien() {
+        double tienThuoc = ExamService.tienThuoc(danhSachThuoc);
+        tfTienKham.setText(String.format("%,.0f", tienKham));
+        tfTienThuoc.setText(String.format("%,.0f", tienThuoc));
+        tfTongTien.setText(String.format("%,.0f", tienKham + tienThuoc));
+    }
+
+    // ===================== Quyen =====================
+
+    private void applyPermission() {
+        Role role = UserContext.getInstance().getRole();
+        boolean paid = bill != null && BillDAO.isPaid(bill.getTrangThai());
+        editable = report != null && ExamService.canEditReport(role) && !paid;
+
+        setShown(btnLuuPhieu, editable);
+        setShown(btnThemThuoc, editable);
+        tfLyDoKham.setEditable(editable);
+        cbLoaiBenhDuDoan.setDisable(!editable);
+        cbChanDoan.setDisable(!editable);
+        txtChanDoan.setEditable(false);
+        tfTienKham.setEditable(false);
+
+        boolean canPay = bill != null && !paid && ExamService.canCollectPayment(role);
+        setShown(btnThanhToan, canPay);
+        btnInPhieu.setDisable(report == null || report.getMaPhieuKham() == null);
+
+        if (report == null) {
+            lblTrangThaiHoaDon.setText("");
+        } else if (bill == null) {
+            lblTrangThaiHoaDon.setText("Chưa lập (hóa đơn được tạo khi lưu phiếu)");
+            lblTrangThaiHoaDon.setStyle("-fx-text-fill: #64748B;");
+        } else if (paid) {
+            lblTrangThaiHoaDon.setText(bill.getMaHoaDon() + " · " + BillDAO.STATUS_PAID);
+            lblTrangThaiHoaDon.setStyle("-fx-text-fill: #16A34A; -fx-font-weight: bold;");
+        } else {
+            lblTrangThaiHoaDon.setText(bill.getMaHoaDon() + " · " + BillDAO.STATUS_UNPAID);
+            lblTrangThaiHoaDon.setStyle("-fx-text-fill: #B45309; -fx-font-weight: bold;");
+        }
+    }
+
+    private static void setShown(Control control, boolean shown) {
+        control.setVisible(shown);
+        control.setManaged(shown);
+    }
+
+    // ===================== Luu / Thanh toan / In =====================
+
+    private void setupButtons() {
+        btnLuuPhieu.setOnAction(event -> handleSave());
+        btnThanhToan.setOnAction(event -> handlePay());
 
         btnInPhieu.setOnAction(eventIn -> {
             try {
@@ -380,30 +434,92 @@ public class MedicalReportController implements MedicineDataChangeListener {
         });
     }
 
+    private void handleSave() {
+        if (!editable || report == null) {
+            return;
+        }
+        String trieuChung = tfLyDoKham.getText() == null ? "" : tfLyDoKham.getText().trim();
+        String chanDoan = comboText(cbChanDoan);
+        String loaiBenh = comboText(cbLoaiBenhDuDoan);
+        if (trieuChung.isEmpty() || chanDoan.isEmpty()) {
+            showAlert("Thiếu thông tin", "Vui lòng nhập triệu chứng và chẩn đoán.", Alert.AlertType.WARNING);
+            return;
+        }
+        report.setLyDoKham(trieuChung);
+        report.setChanDoan(chanDoan);
+        report.setKetQuaKham(loaiBenh);
+        UserContext user = UserContext.getInstance();
+        if (user.getRole() == Role.DOCTOR && user.getUserId() != null) {
+            report.setMaBacSi(user.getUserId());
+        }
+        boolean isNew = report.getMaPhieuKham() == null;
+        try {
+            ExamService.saveExam(report, List.copyOf(danhSachThuoc));
+        } catch (ExamService.ExamException ex) {
+            showAlert("Không lưu được phiếu khám", ex.getMessage(), Alert.AlertType.ERROR);
+            return;
+        }
+        showAlert("Thành công", (isNew ? "Đã lập phiếu khám " : "Đã cập nhật phiếu khám ")
+                + report.getMaPhieuKham() + " và hóa đơn.", Alert.AlertType.INFORMATION);
+        reloadFromDatabase();
+        if (onSaved != null) {
+            onSaved.run();
+        }
+    }
+
+    /** UC09 - Thanh toan hoa don cua phieu dang mo. */
+    private void handlePay() {
+        if (report == null || report.getMaPhieuKham() == null || bill == null) {
+            return;
+        }
+        BillModel latest = BillDAO.getBillByPhieuKham(report.getMaPhieuKham());
+        if (latest == null) {
+            showAlert("Lỗi", "Phiếu khám chưa có hóa đơn.", Alert.AlertType.ERROR);
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Thanh toán hóa đơn");
+        confirm.setHeaderText(null);
+        confirm.setContentText(String.format(
+                "Thu tiền hóa đơn %s cho bệnh nhân %s?%nTiền khám: %,.0f đ%nTiền thuốc: %,.0f đ%nTổng cộng: %,.0f đ",
+                latest.getMaHoaDon(), report.getHoTen(), latest.getTienKham(),
+                ExamService.tienThuoc(latest.getDanhSachThuoc()),
+                latest.getTienKham() + ExamService.tienThuoc(latest.getDanhSachThuoc())));
+        if (confirm.showAndWait().filter(ButtonType.OK::equals).isEmpty()) {
+            return;
+        }
+        String error = ExamService.payBill(report.getMaPhieuKham());
+        if (error != null) {
+            showAlert("Không thanh toán được", error, Alert.AlertType.ERROR);
+        } else {
+            showAlert("Thành công", "Đã thanh toán hóa đơn " + latest.getMaHoaDon() + ".", Alert.AlertType.INFORMATION);
+        }
+        reloadFromDatabase();
+        if (onSaved != null) {
+            onSaved.run();
+        }
+    }
+
+    private void reloadFromDatabase() {
+        if (report != null && report.getMaKhamBenh() != null) {
+            loadMedicalReportByMaKhamBenh(report.getMaKhamBenh());
+        }
+    }
+
     @FXML
     private void openMedicineSelectionDialog() {
+        if (!editable) {
+            return;
+        }
         try {
             FXMLLoader loader = new FXMLLoader(
                     getClass().getResource("/views/medicine_selection_dialog.fxml")
             );
             Parent root = loader.load();
             MedicineSelectionDialogController controller = loader.getController();
-            controller.setOnMedicineSelected(medicine -> {
-                String maPhieuKham = tfMaPhieuKham.getText();
-                if (maPhieuKham == null || maPhieuKham.isBlank()) {
-                    showAlert("Lỗi", "Phiếu khám chưa có mã, không thể thêm thuốc.", Alert.AlertType.ERROR);
-                    return;
-                }
-
-                boolean dbSuccess = com.example.DAO.BillDAO
-                        .addMedicineToExistingDonThuoc(maPhieuKham, medicine);
-                if (dbSuccess) {
-                    refreshMedicineList();
-                } else {
-                    danhSachThuoc.add(medicine);
-                }
-                updateTongTien();
-            });
+            // So luong toi da cho moi thuoc = ton kho + phan da luu trong don - phan dang ke
+            controller.setExtraAvailable(this::extraAvailable);
+            controller.setOnMedicineSelected(this::addMedicine);
 
             Stage dialogStage = new Stage();
             dialogStage.setTitle("Thêm thuốc vào đơn thuốc");
@@ -420,53 +536,27 @@ public class MedicalReportController implements MedicineDataChangeListener {
         }
     }
 
-    private void updateTongTien() {
-        double tongTien = danhSachThuoc.stream()
-                .mapToDouble(t -> t.getSoLuong() * t.getGiaTien())
-                .sum();
-        tfTienThuoc.setText(String.format("%.0f", tongTien));
-        try {
-            double tienKham = Double.parseDouble(tfTienKham.getText());
-            tfTongTien.setText(String.format("%.0f", tongTien + tienKham));
-        } catch (NumberFormatException ex) {
-            tfTongTien.setText(String.format("%.0f", tongTien));
-        }
-    }
-
-    private void handlePermission() {
-        Role role = UserContext.getInstance().getRole();
-        if (role == null) {
-            role = Role.ADMIN;
-        }
-        switch (role) {
-            case ADMIN -> {
-
-            }
-            case DOCTOR -> {
-
-            }
-            case NURSE -> {
-            btnLuuPhieu.setVisible(false);
-            btnLuuPhieu.setManaged(false);
-            txtChanDoan.setEditable(false);
-            tfTienKham.setEditable(false);
-            }
-            case MANAGER -> {
-                btnLuuPhieu.setVisible(false);
-                btnLuuPhieu.setManaged(false);
-                txtChanDoan.setEditable(false);
-                tfTienKham.setEditable(false);
-            }
-        }
-    }
-
     @Override
     public void onDataChanged(MedicineModel updatedMedicine, String action) {
         if ("INSERT".equals(action)) {
-            danhSachThuoc.add(updatedMedicine);
-            updateTongTien();
+            addMedicine(updatedMedicine);
         }
-        // Không xử lý UPDATE hoặc DELETE vì MedicalReportController chỉ cần thêm thuốc mới
+    }
+
+    // ===================== Tien ich =====================
+
+    private static String comboText(ComboBox<String> combo) {
+        String text = combo.isEditable() && combo.getEditor() != null
+                ? combo.getEditor().getText()
+                : combo.getValue();
+        return text == null ? "" : text.trim();
+    }
+
+    private static void setComboText(ComboBox<String> combo, String value) {
+        combo.setValue(value);
+        if (combo.isEditable() && combo.getEditor() != null) {
+            combo.getEditor().setText(value == null ? "" : value);
+        }
     }
 
     private void showAlert(String title, String content, Alert.AlertType type) {

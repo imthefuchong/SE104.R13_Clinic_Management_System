@@ -34,6 +34,11 @@
 
         <Region HBox.hgrow="ALWAYS" />
 
+        <!-- UC10: Lập / xem phiếu khám của bệnh nhân đang chọn (hoặc nhấp đúp vào dòng) -->
+        <Button fx:id="btnMedicalReport" onAction="#handleOpenMedicalReport"
+                styleClass="btn-blue"
+                text="Lập / xem phiếu khám" />
+
         <!-- Nút + Thêm bệnh nhân -->
         <Button onAction="#handleAddPatient"
                 styleClass="btn-primary"

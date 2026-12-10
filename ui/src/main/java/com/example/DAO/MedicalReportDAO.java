@@ -452,7 +452,7 @@ public class MedicalReportDAO {
                     h.MaKhamBenh,
                     p.MaPhieuKham,
                     h.MaBenhNhan,
-                    h.MaBacSi,
+                    COALESCE(p.MaBacSi, h.MaBacSi) AS MaBacSi,
                     CONCAT(bn.Ho, ' ', bn.Ten) as HoTenBenhNhan,
                     CONCAT(nv.Ho, ' ', nv.Ten) as TenBacSi,
                     bn.NgaySinh,
@@ -475,10 +475,12 @@ public class MedicalReportDAO {
                 FROM HenKhamBenh h
                 INNER JOIN PhieuKhamBenh p ON h.MaBenhNhan = p.MaBenhNhan AND h.NgayKham = p.NgayKham
                 INNER JOIN BenhNhan bn ON h.MaBenhNhan = bn.MaBenhNhan
-                INNER JOIN NhanVien nv ON h.MaBacSi = nv.MaNhanVien
+                LEFT JOIN NhanVien nv ON nv.MaNhanVien = COALESCE(p.MaBacSi, h.MaBacSi)
                 LEFT JOIN HoaDon hd ON p.MaPhieuKham = hd.MaPhieuKham
                 LEFT JOIN DonThuoc dt ON p.MaPhieuKham = dt.MaPhieuKham
                 WHERE h.MaKhamBenh = ?
+                ORDER BY hd.NgayLapHoaDon DESC NULLS LAST
+                LIMIT 1
             """;
 
         try (Connection conn = DatabaseConnector.connect();
@@ -511,10 +513,10 @@ public class MedicalReportDAO {
                     report.setSoDienThoai(rs.getString("SoDienThoai"));
                     report.setGioiTinh(rs.getString("GioiTinh"));
 
-                    // Thông tin ngày
-                    Timestamp ngayKham = rs.getTimestamp("NgayKham");
+                    // Thông tin ngày (NgayKham la ngay cua luot kham, dung de noi voi HenKhamBenh)
+                    Date ngayKham = rs.getDate("NgayKham");
                     if (ngayKham != null) {
-                        report.setNgayKham(ngayKham.toLocalDateTime());
+                        report.setNgayKham(ngayKham.toLocalDate());
                     }
                     
                     // Ngày lập phiếu - sử dụng trường ngayLap trong MedicalReportModel
@@ -539,12 +541,9 @@ public class MedicalReportDAO {
                             bill.setNgayLapDon(ngayLapHoaDon.toLocalDateTime());
                         }
 
-                        // Lấy danh sách thuốc từ đơn thuốc
+                        // Lấy danh sách thuốc từ đơn thuốc (DonThuocDAO quản lý đơn thuốc)
                         String maDonThuoc = rs.getString("MaDonThuoc");
-                        if (maDonThuoc != null && !maDonThuoc.isEmpty()) {
-                            List<MedicineModel> danhSachThuoc = getMedicinesByDonThuoc(maDonThuoc);
-                            bill.setDanhSachThuoc(danhSachThuoc);
-                        }
+                        bill.setDanhSachThuoc(DonThuocDAO.getItemsByDonThuoc(maDonThuoc));
 
                         report.setHoaDon(bill);
                     }
@@ -560,40 +559,6 @@ public class MedicalReportDAO {
         return null;
     }
 
-    // Phương thức hỗ trợ: Lấy danh sách thuốc theo mã đơn thuốc
-    private static List<MedicineModel> getMedicinesByDonThuoc(String maDonThuoc) {
-        List<MedicineModel> medicines = new ArrayList<>();
-        String sql = """
-                SELECT t.MaThuoc, t.TenThuoc, t.CongDung, ct.SoLuong, 
-                       ct.GiaTien, ct.HuongDanSuDung, t.DonVi
-                FROM CTDonThuoc ct 
-                JOIN Thuoc t ON ct.MaThuoc = t.MaThuoc 
-                WHERE ct.MaDonThuoc = ?
-            """;
-
-        try (Connection conn = DatabaseConnector.connect();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, maDonThuoc);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    MedicineModel medicine = new MedicineModel();
-                    medicine.setMaThuoc(rs.getString("MaThuoc"));
-                    medicine.setTenThuoc(rs.getString("TenThuoc"));
-                    medicine.setCongDung(rs.getString("CongDung"));
-                    medicine.setSoLuong(rs.getInt("SoLuong"));
-                    medicine.setGiaTien(rs.getDouble("GiaTien"));
-                    medicine.setHuongDanSuDung(rs.getString("HuongDanSuDung"));
-                    medicine.setDonVi(rs.getString("DonVi"));
-                    
-                    medicines.add(medicine);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("Lỗi khi lấy danh sách thuốc: " + e.getMessage());
-        }
-        return medicines;
-    }
     public static int getNextIdNumber(String prefix) {
         String sql = "SELECT MaPhieuKham " +
                 "FROM PhieuKhamBenh " +
@@ -637,4 +602,108 @@ public class MedicalReportDAO {
         }
     }
 
+    // ===================== UC10 - Lap phieu kham tu danh sach kham =====================
+
+    /**
+     * Thong tin de lap phieu kham moi tu mot dong trong danh sach kham (HenKhamBenh):
+     * benh nhan, ly do kham, ngay kham va bac si duoc phan cong.
+     */
+    public static MedicalReportModel getDraftForAppointment(String maKhamBenh) {
+        String sql = """
+            SELECT h.MaKhamBenh, h.MaBenhNhan, h.LyDoKham, h.NgayKham, h.MaBacSi,
+                   CONCAT(bn.Ho, ' ', bn.Ten) AS HoTenBenhNhan,
+                   bn.NgaySinh, bn.SDT, bn.GioiTinh,
+                   CONCAT(nv.Ho, ' ', nv.Ten) AS TenBacSi
+            FROM HenKhamBenh h
+            JOIN BenhNhan bn ON bn.MaBenhNhan = h.MaBenhNhan
+            LEFT JOIN NhanVien nv ON nv.MaNhanVien = h.MaBacSi
+            WHERE h.MaKhamBenh = ?
+        """;
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maKhamBenh);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                MedicalReportModel report = new MedicalReportModel();
+                report.setMaKhamBenh(rs.getString("MaKhamBenh"));
+                report.setMaBenhNhan(rs.getString("MaBenhNhan"));
+                report.setHoTen(rs.getString("HoTenBenhNhan").trim());
+                Date ngaySinh = rs.getDate("NgaySinh");
+                report.setNgaySinh(ngaySinh == null ? null : ngaySinh.toLocalDate());
+                report.setSoDienThoai(rs.getString("SDT"));
+                report.setGioiTinh(rs.getString("GioiTinh"));
+                report.setLyDoKham(rs.getString("LyDoKham"));
+                report.setNgayKham(rs.getDate("NgayKham").toLocalDate());
+                report.setMaBacSi(rs.getString("MaBacSi"));
+                String tenBacSi = rs.getString("TenBacSi");
+                report.setTenBacSi(tenBacSi == null ? "" : tenBacSi.trim());
+                return report;
+            }
+        } catch (SQLException e) {
+            System.err.println("Lỗi khi lấy thông tin lượt khám: " + e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Phieu kham noi voi luot kham qua cap (MaBenhNhan, NgayKham), nen moi benh nhan chi co
+     * mot phieu moi ngay. Tra ve ma phieu da co, null neu chua co.
+     */
+    public static String findReportOfPatientOnDate(Connection conn, String maBenhNhan, LocalDate ngayKham)
+            throws SQLException {
+        String sql = "SELECT MaPhieuKham FROM PhieuKhamBenh WHERE MaBenhNhan = ? AND NgayKham = ? LIMIT 1";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maBenhNhan);
+            stmt.setDate(2, Date.valueOf(ngayKham));
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }
+    }
+
+    /** Them phieu kham trong transaction cua ExamService. */
+    public static void insert(Connection conn, MedicalReportModel report) throws SQLException {
+        String sql = "INSERT INTO PhieuKhamBenh (MaPhieuKham, MaBenhNhan, NgayKham, NgayLapPhieu, ChanDoan, "
+                + "KetQuaKham, DieuTri, TienKham, MaBacSi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, report.getMaPhieuKham());
+            stmt.setString(2, report.getMaBenhNhan());
+            stmt.setDate(3, Date.valueOf(report.getNgayKham()));
+            stmt.setTimestamp(4, Timestamp.valueOf(report.getNgayLap()));
+            stmt.setString(5, report.getChanDoan());
+            stmt.setString(6, report.getKetQuaKham());
+            stmt.setString(7, report.getDieuTri());
+            stmt.setDouble(8, report.getTienKham() == null ? 0 : report.getTienKham());
+            stmt.setString(9, report.getMaBacSi());
+            stmt.executeUpdate();
+        }
+    }
+
+    /**
+     * Sua phieu kham: chi sua noi dung kham. Khong doi benh nhan, ngay kham, ngay lap va tien kham
+     * (tien kham da chot luc lap phieu theo QD4).
+     */
+    public static boolean updateContent(Connection conn, MedicalReportModel report) throws SQLException {
+        String sql = "UPDATE PhieuKhamBenh SET ChanDoan = ?, KetQuaKham = ?, DieuTri = ?, MaBacSi = ? "
+                + "WHERE MaPhieuKham = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, report.getChanDoan());
+            stmt.setString(2, report.getKetQuaKham());
+            stmt.setString(3, report.getDieuTri());
+            stmt.setString(4, report.getMaBacSi());
+            stmt.setString(5, report.getMaPhieuKham());
+            return stmt.executeUpdate() > 0;
+        }
+    }
+
+    /** Trieu chung nhap tren phieu duoc luu vao LyDoKham cua luot kham (bang PhieuKhamBenh khong co cot rieng). */
+    public static void updateAppointmentReason(Connection conn, String maKhamBenh, String lyDoKham) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement("UPDATE HenKhamBenh SET LyDoKham = ? WHERE MaKhamBenh = ?")) {
+            stmt.setString(1, lyDoKham);
+            stmt.setString(2, maKhamBenh);
+            stmt.executeUpdate();
+        }
+    }
 }
