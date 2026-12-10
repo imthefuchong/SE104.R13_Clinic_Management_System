@@ -14,9 +14,9 @@ public class PatientDAO {
     // CREATE
     public static boolean insert(PatientModel patient) {
         // QD1 (toi da N benh nhan/ngay) duoc kiem tra khi them vao danh sach kham: AppointmentService.
-        String[] nameParts = patient.getHoTen().split(" ", 2);
-        String ho = nameParts.length > 1 ? nameParts[0] : "";
-        String ten = nameParts.length > 1 ? nameParts[1] : nameParts[0];
+        String[] nameParts = splitName(patient.getHoTen());
+        String ho = nameParts[0];
+        String ten = nameParts[1];
 
         try (Connection conn = DatabaseConnector.connect()) {
             boolean hasAddress = hasColumn(conn, "BenhNhan", "DiaChi");
@@ -27,7 +27,7 @@ public class PatientDAO {
                 stmt.setString(1, patient.getMaBenhNhan());
                 stmt.setString(2, ho);
                 stmt.setString(3, ten);
-                stmt.setDate(4, Date.valueOf(patient.getNgaySinh()));
+                stmt.setDate(4, patient.getNgaySinh() == null ? null : Date.valueOf(patient.getNgaySinh()));
                 stmt.setString(5, patient.getSoDienThoai());
                 stmt.setString(6, patient.getGioiTinh());
                 if (hasAddress) {
@@ -52,15 +52,7 @@ public class PatientDAO {
             ResultSet rs = stmt.executeQuery();
 
             if (rs.next()) {
-                String hoTen = rs.getString("Ho") + " " + rs.getString("Ten");
-                return new PatientModel(
-                        rs.getString("MaBenhNhan"),
-                        hoTen,
-                        rs.getDate("NgaySinh").toLocalDate(),
-                        rs.getString("SDT"),
-                        rs.getString("GioiTinh"),
-                        getOptionalString(rs, "DiaChi")
-                );
+                return mapPatient(rs);
             }
 
         } catch (SQLException e) {
@@ -72,9 +64,9 @@ public class PatientDAO {
 
     // UPDATE
     public static boolean update(PatientModel patient) {
-        String[] nameParts = patient.getHoTen().split(" ", 2);
-        String ho = nameParts.length > 1 ? nameParts[0] : "";
-        String ten = nameParts.length > 1 ? nameParts[1] : nameParts[0];
+        String[] nameParts = splitName(patient.getHoTen());
+        String ho = nameParts[0];
+        String ten = nameParts[1];
 
         try (Connection conn = DatabaseConnector.connect()) {
             boolean hasAddress = hasColumn(conn, "BenhNhan", "DiaChi");
@@ -84,7 +76,7 @@ public class PatientDAO {
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setString(1, ho);
                 stmt.setString(2, ten);
-                stmt.setDate(3, Date.valueOf(patient.getNgaySinh()));
+                stmt.setDate(3, patient.getNgaySinh() == null ? null : Date.valueOf(patient.getNgaySinh()));
                 stmt.setString(4, patient.getSoDienThoai());
                 stmt.setString(5, patient.getGioiTinh());
                 if (hasAddress) {
@@ -102,6 +94,7 @@ public class PatientDAO {
     }
 
     // DELETE
+    // Goi PatientService.deletePatient de duoc kiem tra luot kham/phieu kham truoc khi xoa.
     public static boolean delete(String maBenhNhan) {
         String sql = "DELETE FROM BenhNhan WHERE MaBenhNhan = ?";
 
@@ -111,9 +104,30 @@ public class PatientDAO {
             stmt.setString(1, maBenhNhan);
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println("Lỗi khi xóa bệnh nhân: " + e.getMessage());
+            // 23503 = vi pham khoa ngoai (benh nhan dang duoc tham chieu)
+            System.err.println("Lỗi khi xóa bệnh nhân (SQLState " + e.getSQLState() + "): " + e.getMessage());
         }
         return false;
+    }
+
+    /** Benh nhan da co trong danh sach kham (HenKhamBenh) hoac da co phieu kham thi khong duoc xoa. */
+    public static boolean hasExamRecords(String maBenhNhan) {
+        String sql = """
+            SELECT EXISTS (SELECT 1 FROM HenKhamBenh WHERE MaBenhNhan = ?)
+                OR EXISTS (SELECT 1 FROM PhieuKhamBenh WHERE MaBenhNhan = ?)
+        """;
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maBenhNhan);
+            stmt.setString(2, maBenhNhan);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
+            }
+        } catch (SQLException e) {
+            System.err.println("Lỗi khi kiểm tra lượt khám của bệnh nhân: " + e.getMessage());
+        }
+        // Khong kiem tra duoc thi coi nhu dang duoc tham chieu de tranh xoa nham.
+        return true;
     }
 
     // READ ALL
@@ -126,15 +140,7 @@ public class PatientDAO {
              ResultSet rs = stmt.executeQuery()) {
 
             while (rs.next()) {
-                String hoTen = rs.getString("Ho") + " " + rs.getString("Ten");
-                list.add(new PatientModel(
-                        rs.getString("MaBenhNhan"),
-                        hoTen,
-                        rs.getDate("NgaySinh").toLocalDate(),
-                        rs.getString("SDT"),
-                        rs.getString("GioiTinh"),
-                        getOptionalString(rs, "DiaChi")
-                ));
+                list.add(mapPatient(rs));
             }
 
         } catch (SQLException e) {
@@ -202,6 +208,34 @@ public class PatientDAO {
             System.out.println("Error in getNextIdNumber: " + e.getMessage());
             return 1;
         }
+    }
+
+    /**
+     * Tach "Nguyen Van Minh" thanh Ho = "Nguyen Van", Ten = "Minh" (giong du lieu mau),
+     * de khi ghep lai Ho + " " + Ten van ra dung ho ten ban dau.
+     */
+    static String[] splitName(String hoTen) {
+        String name = hoTen == null ? "" : hoTen.trim().replaceAll("\\s+", " ");
+        int lastSpace = name.lastIndexOf(' ');
+        if (lastSpace < 0) {
+            return new String[]{"", name};
+        }
+        return new String[]{name.substring(0, lastSpace), name.substring(lastSpace + 1)};
+    }
+
+    private static PatientModel mapPatient(ResultSet rs) throws SQLException {
+        String ho = rs.getString("Ho");
+        String ten = rs.getString("Ten");
+        String hoTen = ((ho == null ? "" : ho) + " " + (ten == null ? "" : ten)).trim();
+        Date ngaySinh = rs.getDate("NgaySinh");
+        return new PatientModel(
+                rs.getString("MaBenhNhan"),
+                hoTen,
+                ngaySinh == null ? null : ngaySinh.toLocalDate(),
+                rs.getString("SDT"),
+                rs.getString("GioiTinh"),
+                getOptionalString(rs, "DiaChi")
+        );
     }
 
     private static boolean hasColumn(Connection conn, String table, String column) throws SQLException {

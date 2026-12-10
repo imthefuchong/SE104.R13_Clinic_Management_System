@@ -12,6 +12,8 @@ public class MedicineModel {
     private String donVi;
     private String huongDanSuDung;
     private String trangThai;
+    /** Han su dung (cot Thuoc.HanSuDung), null neu chua nhap. */
+    private LocalDate hanSuDung;
 
     public MedicineModel(String maThuoc, String tenThuoc, String congDung, int soLuong, double giaTien, String donVi, String huongDanSuDung) {
         this(maThuoc, tenThuoc, congDung, soLuong, giaTien, donVi, huongDanSuDung, "Đang sử dụng");
@@ -90,5 +92,18 @@ public class MedicineModel {
 
     public void setTrangThai(String trangThai) {
         this.trangThai = trangThai;
+    }
+
+    public LocalDate getHanSuDung() {
+        return hanSuDung;
+    }
+
+    public void setHanSuDung(LocalDate hanSuDung) {
+        this.hanSuDung = hanSuDung;
+    }
+
+    /** Thuoc het han (han su dung truoc ngay hom nay) thi khong duoc ke. */
+    public boolean isExpired() {
+        return hanSuDung != null && hanSuDung.isBefore(LocalDate.now());
     }
 }

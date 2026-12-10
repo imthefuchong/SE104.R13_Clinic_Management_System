@@ -4,6 +4,7 @@ import com.example.model.BillModel;
 import com.example.utils.DatabaseConnector;
 import com.example.model.FilterDate;
 import com.example.model.MedicineModel;
+import com.example.utils.IdGenerator;
 
 import java.sql.*;
 import java.time.LocalDate;
@@ -13,7 +14,20 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * UC09 - Lap hoa don thanh toan. Moi phieu kham co dung mot hoa don.
+ * Hoa don duoc tao (chua thanh toan) khi luu phieu kham, sau do y ta/admin bam "Thanh toan".
+ * Tong tien = tien kham + tien thuoc (tong SoLuong * GiaTien trong CTDonThuoc).
+ */
 public class BillDAO {
+    public static final String STATUS_UNPAID = "Chưa thanh toán";
+    public static final String STATUS_PAID = "Đã thanh toán";
+    /** Trang thai cu (truoc khi co buoc thanh toan), van coi la chua thanh toan. */
+    public static final String STATUS_LEGACY_SAVED = "Đã lưu";
+
+    public static boolean isPaid(String trangThai) {
+        return STATUS_PAID.equalsIgnoreCase(trangThai == null ? "" : trangThai.trim());
+    }
 
     // CREATE - Thêm hóa đơn mới
     public static boolean insertBill(BillModel bill, String tenHoaDon, LocalDateTime ngayLapHoaDon) {
@@ -56,7 +70,8 @@ public class BillDAO {
                     bill.setMaPhieuKham(rs.getString("MaPhieuKham"));
                     bill.setTienKham(rs.getDouble("TienKham"));
                     bill.setTrangThai(rs.getString("TrangThai"));
-                    bill.setNgayLapDon(rs.getTimestamp("NgayLapDon").toLocalDateTime());
+                    Timestamp ngayLapDon = rs.getTimestamp("NgayLapDon");
+                    bill.setNgayLapDon(ngayLapDon == null ? null : ngayLapDon.toLocalDateTime());
 
                     // Lấy danh sách thuốc
                     List<MedicineModel> danhSachThuoc = getMedicinesByDonThuoc(bill.getMaDonThuoc());
@@ -92,7 +107,8 @@ public class BillDAO {
                 bill.setMaDonThuoc(rs.getString("MaDonThuoc"));
                 bill.setTienKham(rs.getDouble("TienKham"));
                 bill.setTrangThai(rs.getString("TrangThai"));
-                bill.setNgayLapDon(rs.getTimestamp("NgayLapDon").toLocalDateTime());
+                Timestamp ngayLapDon = rs.getTimestamp("NgayLapDon");
+                bill.setNgayLapDon(ngayLapDon == null ? null : ngayLapDon.toLocalDateTime());
 
                 // Lấy danh sách thuốc
                 List<MedicineModel> danhSachThuoc = getMedicinesByDonThuoc(bill.getMaDonThuoc());
@@ -145,47 +161,9 @@ public class BillDAO {
         return false;
     }
 
-    // Phương thức hỗ trợ: Lấy danh sách thuốc theo mã đơn thuốc
+    // Don thuoc do DonThuocDAO quan ly (UC11), BillDAO chi doc lai de hien thi.
     private static List<MedicineModel> getMedicinesByDonThuoc(String maDonThuoc) {
-        List<MedicineModel> medicines = new ArrayList<>();
-        String sql = "SELECT t.MaThuoc, t.TenThuoc, t.CongDung, ct.SoLuong, " +
-                "ct.GiaTien, ct.HuongDanSuDung " +
-                "FROM CTDonThuoc ct " +
-                "JOIN Thuoc t ON ct.MaThuoc = t.MaThuoc " +
-                "WHERE ct.MaDonThuoc = ?";
-
-        try (Connection conn = DatabaseConnector.connect();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, maDonThuoc);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    MedicineModel medicine = new MedicineModel();
-                    medicine.setMaThuoc(rs.getString("MaThuoc"));
-                    medicine.setTenThuoc(rs.getString("TenThuoc"));
-                    medicine.setCongDung(rs.getString("CongDung"));
-                    medicine.setSoLuong(rs.getInt("SoLuong"));
-                    medicine.setGiaTien(rs.getDouble("GiaTien"));
-                    medicine.setHuongDanSuDung(rs.getString("HuongDanSuDung"));
-                    // Chưa có thông tin đơn vị trong database, có thể set mặc định
-
-
-                    medicines.add(medicine);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("Lỗi khi lấy danh sách thuốc: " + e.getMessage());
-        }
-        return medicines;
-    }
-
-    // Phương thức hỗ trợ: Tính tổng tiền thuốc
-    private static double calculateTotalMedicinePrice(List<MedicineModel> medicines) {
-        double total = 0;
-        for (MedicineModel medicine : medicines) {
-            total += medicine.getGiaTien() * medicine.getSoLuong();
-        }
-        return total;
+        return DonThuocDAO.getItemsByDonThuoc(maDonThuoc);
     }
 
     // Tính tổng hóa đơn
@@ -295,121 +273,154 @@ public class BillDAO {
         return revenueList;
     }
 
-    // Phương thức mới: Thêm thuốc vào đơn thuốc hiện có
-    public static boolean addMedicineToExistingDonThuoc(String maPhieuKham, MedicineModel thuoc) {
-        try (Connection conn = DatabaseConnector.connect()) {
-            conn.setAutoCommit(false);
-            try {
-                // 1. Lấy mã đơn thuốc từ hóa đơn
-                String getMaDonThuoc = "SELECT MaDonThuoc FROM HoaDon WHERE MaPhieuKham = ?";
-                String maDonThuoc = null;
-                
-                try (PreparedStatement stmt = conn.prepareStatement(getMaDonThuoc)) {
-                    stmt.setString(1, maPhieuKham);
-                    ResultSet rs = stmt.executeQuery();
-                    if (rs.next()) {
-                        maDonThuoc = rs.getString("MaDonThuoc");
-                    }
+    /** Hoa don cua phieu kham (doc trong transaction), null neu chua co. */
+    public static BillModel findByPhieuKham(Connection conn, String maPhieuKham) throws SQLException {
+        String sql = """
+            SELECT MaHoaDon, MaDonThuoc, MaPhieuKham, NgayLapHoaDon, GiaTien, TrangThai
+            FROM HoaDon WHERE MaPhieuKham = ?
+            ORDER BY NgayLapHoaDon DESC NULLS LAST
+            LIMIT 1
+        """;
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maPhieuKham);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
                 }
-
-                // 2. Nếu chưa có đơn thuốc, tạo mới
-                if (maDonThuoc == null) {
-                    maDonThuoc = "DT" + System.currentTimeMillis();
-                    String insertDonThuoc = "INSERT INTO DonThuoc (MaDonThuoc, MaPhieuKham, NgayLapDon) VALUES (?, ?, ?)";
-                    
-                    try (PreparedStatement stmtDonThuoc = conn.prepareStatement(insertDonThuoc)) {
-                        stmtDonThuoc.setString(1, maDonThuoc);
-                        stmtDonThuoc.setString(2, maPhieuKham);
-                        stmtDonThuoc.setTimestamp(3, Timestamp.valueOf(java.time.LocalDateTime.now()));
-                        stmtDonThuoc.executeUpdate();
-                    }
-
-                    // Cập nhật hóa đơn
-                    String updateHoaDon = "UPDATE HoaDon SET MaDonThuoc = ? WHERE MaPhieuKham = ?";
-                    try (PreparedStatement stmtHoaDon = conn.prepareStatement(updateHoaDon)) {
-                        stmtHoaDon.setString(1, maDonThuoc);
-                        stmtHoaDon.setString(2, maPhieuKham);
-                        stmtHoaDon.executeUpdate();
-                    }
-                }
-
-                // 3. Thêm thuốc vào chi tiết đơn thuốc
-                String insertCTDonThuoc = "INSERT INTO CTDonThuoc (MaDonThuoc, MaThuoc, SoLuong, GiaTien, HuongDanSuDung) VALUES (?, ?, ?, ?, ?)";
-                
-                try (PreparedStatement stmtCTDonThuoc = conn.prepareStatement(insertCTDonThuoc)) {
-                    stmtCTDonThuoc.setString(1, maDonThuoc);
-                    stmtCTDonThuoc.setString(2, thuoc.getMaThuoc());
-                    stmtCTDonThuoc.setInt(3, thuoc.getSoLuong());
-                    stmtCTDonThuoc.setDouble(4, thuoc.getGiaTien());
-                    stmtCTDonThuoc.setString(5, thuoc.getHuongDanSuDung());
-                    stmtCTDonThuoc.executeUpdate();
-                }
-
-                // 4. Cập nhật tổng tiền hóa đơn
-                updateHoaDonTotalPrice(conn, maPhieuKham);
-
-                conn.commit();
-                return true;
-
-            } catch (SQLException e) {
-                conn.rollback();
-                throw e;
-            } finally {
-                conn.setAutoCommit(true);
+                BillModel bill = new BillModel();
+                bill.setMaHoaDon(rs.getString("MaHoaDon"));
+                bill.setMaDonThuoc(rs.getString("MaDonThuoc"));
+                bill.setMaPhieuKham(rs.getString("MaPhieuKham"));
+                Timestamp ngayLap = rs.getTimestamp("NgayLapHoaDon");
+                bill.setNgayLapDon(ngayLap == null ? null : ngayLap.toLocalDateTime());
+                bill.setTongTien(rs.getDouble("GiaTien"));
+                bill.setTrangThai(rs.getString("TrangThai"));
+                return bill;
             }
-        } catch (SQLException e) {
-            System.err.println("Lỗi khi thêm thuốc vào đơn thuốc: " + e.getMessage());
-            e.printStackTrace();
         }
-        return false;
     }
 
-    // Phương thức mới: Cập nhật tổng tiền hóa đơn
-    private static void updateHoaDonTotalPrice(Connection conn, String maPhieuKham) throws SQLException {
-        // 1. Lấy tiền khám từ phiếu khám
-        String getTienKham = "SELECT TienKham FROM PhieuKhamBenh WHERE MaPhieuKham = ?";
-        double tienKham = 0;
-        
-        try (PreparedStatement stmt = conn.prepareStatement(getTienKham)) {
-            stmt.setString(1, maPhieuKham);
-            ResultSet rs = stmt.executeQuery();
-            if (rs.next()) {
-                tienKham = rs.getDouble("TienKham");
+    /** Doc hoa don cua phieu kham kem danh sach thuoc, null neu chua co. */
+    public static BillModel getBillByPhieuKham(String maPhieuKham) {
+        try (Connection conn = DatabaseConnector.connect()) {
+            BillModel bill = findByPhieuKham(conn, maPhieuKham);
+            if (bill != null) {
+                bill.setTienKham(getTienKham(conn, maPhieuKham));
+                bill.setDanhSachThuoc(bill.getMaDonThuoc() == null
+                        ? new ArrayList<>()
+                        : DonThuocDAO.getItems(conn, bill.getMaDonThuoc()));
             }
+            return bill;
+        } catch (SQLException e) {
+            System.err.println("Lỗi khi lấy hóa đơn của phiếu khám: " + e.getMessage());
         }
+        return null;
+    }
 
-        // 2. Tính tổng tiền thuốc từ đơn thuốc
-        String getMaDonThuoc = "SELECT MaDonThuoc FROM HoaDon WHERE MaPhieuKham = ?";
-        String maDonThuoc = null;
-        
-        try (PreparedStatement stmt = conn.prepareStatement(getMaDonThuoc)) {
-            stmt.setString(1, maPhieuKham);
-            ResultSet rs = stmt.executeQuery();
-            if (rs.next()) {
-                maDonThuoc = rs.getString("MaDonThuoc");
+    /**
+     * Tao moi hoac cap nhat hoa don (chua thanh toan) cho phieu kham, tong tien tinh lai tu database.
+     * Hoa don da thanh toan thi khong duoc sua (ExamService kiem tra truoc).
+     */
+    public static String saveForPhieuKham(Connection conn, String maPhieuKham, String maDonThuoc,
+                                          LocalDateTime ngayLap) throws SQLException {
+        BillModel existing = findByPhieuKham(conn, maPhieuKham);
+        double tongTien = calculateTotal(conn, maPhieuKham, maDonThuoc);
+        if (existing == null) {
+            String maHoaDon = IdGenerator.next(conn, "HoaDon", "MaHoaDon", "HD", 4);
+            String sql = "INSERT INTO HoaDon (MaHoaDon, TenHoaDon, MaDonThuoc, MaPhieuKham, NgayLapHoaDon, GiaTien, TrangThai) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+            try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                stmt.setString(1, maHoaDon);
+                stmt.setString(2, "Hóa đơn khám bệnh");
+                stmt.setString(3, maDonThuoc);
+                stmt.setString(4, maPhieuKham);
+                stmt.setTimestamp(5, Timestamp.valueOf(ngayLap));
+                stmt.setDouble(6, tongTien);
+                stmt.setString(7, STATUS_UNPAID);
+                stmt.executeUpdate();
             }
+            return maHoaDon;
         }
+        String sql = "UPDATE HoaDon SET MaDonThuoc = ?, GiaTien = ?, TrangThai = ? WHERE MaHoaDon = ?";
+        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maDonThuoc);
+            stmt.setDouble(2, tongTien);
+            stmt.setString(3, STATUS_UNPAID);
+            stmt.setString(4, existing.getMaHoaDon());
+            stmt.executeUpdate();
+        }
+        return existing.getMaHoaDon();
+    }
 
-        double tongTienThuoc = 0;
+    /** Bo tham chieu toi don thuoc truoc khi xoa don rong. */
+    public static void detachDonThuoc(Connection conn, String maDonThuoc) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement("UPDATE HoaDon SET MaDonThuoc = NULL WHERE MaDonThuoc = ?")) {
+            stmt.setString(1, maDonThuoc);
+            stmt.executeUpdate();
+        }
+    }
+
+    /** Tong tien = tien kham cua phieu + tong (SoLuong * GiaTien) cua don thuoc. */
+    public static double calculateTotal(Connection conn, String maPhieuKham, String maDonThuoc) throws SQLException {
+        double tienThuoc = 0;
         if (maDonThuoc != null) {
-            String getTongTienThuoc = "SELECT SUM(SoLuong * GiaTien) as TongTien FROM CTDonThuoc WHERE MaDonThuoc = ?";
-            try (PreparedStatement stmt = conn.prepareStatement(getTongTienThuoc)) {
+            String sql = "SELECT COALESCE(SUM(SoLuong * GiaTien), 0) FROM CTDonThuoc WHERE MaDonThuoc = ?";
+            try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setString(1, maDonThuoc);
-                ResultSet rs = stmt.executeQuery();
-                if (rs.next()) {
-                    tongTienThuoc = rs.getDouble("TongTien");
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (rs.next()) {
+                        tienThuoc = rs.getDouble(1);
+                    }
                 }
             }
         }
+        return getTienKham(conn, maPhieuKham) + tienThuoc;
+    }
 
-        // 3. Cập nhật tổng tiền hóa đơn
-        double tongTien = tienKham + tongTienThuoc;
-        String updateHoaDon = "UPDATE HoaDon SET GiaTien = ? WHERE MaPhieuKham = ?";
-        
-        try (PreparedStatement stmt = conn.prepareStatement(updateHoaDon)) {
-            stmt.setDouble(1, tongTien);
-            stmt.setString(2, maPhieuKham);
-            stmt.executeUpdate();
+    private static double getTienKham(Connection conn, String maPhieuKham) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement("SELECT COALESCE(TienKham, 0) FROM PhieuKhamBenh WHERE MaPhieuKham = ?")) {
+            stmt.setString(1, maPhieuKham);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getDouble(1) : 0;
+            }
+        }
+    }
+
+    /**
+     * UC09 - Thanh toan hoa don. Tinh lai tong tien ngay luc thanh toan va chuyen trang thai.
+     * Cau UPDATE co dieu kien TrangThai <> 'Da thanh toan' nen bam hai lan (hoac hai may cung bam)
+     * thi lan sau khong thanh toan lai.
+     * @return null neu thanh cong, nguoc lai la thong bao loi
+     */
+    public static String markPaid(String maHoaDon) {
+        String sql = """
+            UPDATE HoaDon h
+            SET TrangThai = ?,
+                NgayLapHoaDon = ?,
+                GiaTien = COALESCE(p.TienKham, 0) + COALESCE((
+                    SELECT SUM(ct.SoLuong * ct.GiaTien) FROM CTDonThuoc ct
+                    WHERE ct.MaDonThuoc = h.MaDonThuoc), 0)
+            FROM PhieuKhamBenh p
+            WHERE p.MaPhieuKham = h.MaPhieuKham
+              AND h.MaHoaDon = ?
+              AND COALESCE(h.TrangThai, '') <> ?
+        """;
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, STATUS_PAID);
+            stmt.setTimestamp(2, Timestamp.valueOf(LocalDateTime.now()));
+            stmt.setString(3, maHoaDon);
+            stmt.setString(4, STATUS_PAID);
+            if (stmt.executeUpdate() > 0) {
+                return null;
+            }
+            if (getBillById(maHoaDon) == null) {
+                return "Không tìm thấy hóa đơn " + maHoaDon + ".";
+            }
+            return "Hóa đơn " + maHoaDon + " đã được thanh toán trước đó.";
+        } catch (SQLException e) {
+            System.err.println("Lỗi khi thanh toán hóa đơn: " + e.getMessage());
+            return "Không thanh toán được hóa đơn. Vui lòng thử lại.";
         }
     }
 }

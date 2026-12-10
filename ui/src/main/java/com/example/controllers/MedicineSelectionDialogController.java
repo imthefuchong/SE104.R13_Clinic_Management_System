@@ -11,6 +11,7 @@ import javafx.stage.Stage;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
 
 public class MedicineSelectionDialogController {
 
@@ -29,6 +30,11 @@ public class MedicineSelectionDialogController {
     private ObservableList<MedicineModel> allMedicines = FXCollections.observableArrayList();
     private MedicineModel selectedMedicine;
     private Consumer<MedicineModel> onMedicineSelected;
+    /**
+     * Phan duoc ke them ngoai ton kho hien tai cho tung thuoc (do phieu kham truyen vao):
+     * = so da luu trong don cu (se duoc hoan lai khi luu) - so dang co tren don.
+     */
+    private ToIntFunction<String> extraAvailable = maThuoc -> 0;
 
     @FXML
     public void initialize() {
@@ -72,15 +78,13 @@ public class MedicineSelectionDialogController {
         } catch (Exception e) {
             System.err.println("DB error loading medicines: " + e.getMessage());
         }
-        if (medicines == null || medicines.isEmpty()) {
-            medicines = List.of(
-                    new MedicineModel("T01", "Paracetamol 500mg", "Giảm đau, hạ sốt", 100, 2000.0, "Viên", "Uống 1-2 viên khi đau, tối đa 6 viên/ngày"),
-                    new MedicineModel("T02", "Omeprazole 20mg", "Đau dạ dày", 50, 5000.0, "Viên", "Uống trước ăn 30 phút"),
-                    new MedicineModel("T03", "Amoxicillin 500mg", "Kháng sinh nhiễm khuẩn", 80, 8000.0, "Viên", "Uống sau ăn, ngày 2 lần, mỗi lần 1 viên")
-            );
+        if (medicines == null) {
+            medicines = List.of();
         }
+        // Khong ke thuoc da ngung su dung hoac het han
         allMedicines.setAll(medicines.stream()
                 .filter(medicine -> !"Ngưng sử dụng".equalsIgnoreCase(medicine.getTrangThai()))
+                .filter(medicine -> !medicine.isExpired())
                 .toList());
         tableMedicine.setItems(allMedicines);
     }
@@ -121,9 +125,10 @@ public class MedicineSelectionDialogController {
         tfSelectedDonVi.setText(selectedMedicine.getDonVi());
         tfSelectedSoLuongKho.setText(String.valueOf(selectedMedicine.getSoLuong()));
         tfSelectedGiaTien.setText(String.format("%,.0f", selectedMedicine.getGiaTien()));
+        int max = maxQuantity(selectedMedicine);
         spSelectedSoLuong.setValueFactory(
                 new SpinnerValueFactory.IntegerSpinnerValueFactory(
-                        1, Math.max(1, selectedMedicine.getSoLuong()), 1
+                        1, Math.max(1, max), 1
                 )
         );
 
@@ -138,7 +143,9 @@ public class MedicineSelectionDialogController {
             cbSelectedHuongDan.getItems().add(0, guide);
         }
         cbSelectedHuongDan.setValue(guide);
-        lblValidation.setText("Số lượng phải lớn hơn 0 và không vượt quá số lượng tồn");
+        lblValidation.setText(max > 0
+                ? "Có thể kê tối đa " + max + " " + nullToEmpty(selectedMedicine.getDonVi())
+                : "Thuốc đã hết, không thể kê thêm");
     }
 
     private void clearSelectedMedicineInfo() {
@@ -169,12 +176,15 @@ public class MedicineSelectionDialogController {
                 return;
             }
 
-            if (soLuongCan > selectedMedicine.getSoLuong()) {
-                showAlert("Lỗi", "Số lượng trong kho không đủ! Kho chỉ còn " + selectedMedicine.getSoLuong() + " " + selectedMedicine.getDonVi(), Alert.AlertType.ERROR);
+            int max = maxQuantity(selectedMedicine);
+            if (soLuongCan > max) {
+                showAlert("Lỗi", "Số lượng trong kho không đủ! Chỉ có thể kê thêm "
+                        + Math.max(0, max) + " " + nullToEmpty(selectedMedicine.getDonVi()), Alert.AlertType.ERROR);
                 return;
             }
 
-            // Tạo thuốc mới với số lượng đã chọn
+            // Tạo thuốc mới với số lượng đã chọn.
+            // KHÔNG trừ tồn kho ở đây: tồn kho chỉ bị trừ khi bấm "Lưu phiếu" (ExamService.saveExam).
             MedicineModel medicineForBill = new MedicineModel(
                 selectedMedicine.getMaThuoc(),
                 selectedMedicine.getTenThuoc(),
@@ -185,24 +195,9 @@ public class MedicineSelectionDialogController {
                 cbSelectedHuongDan.getEditor().getText().trim()
             );
 
-            try {
-                boolean reduced = MedicineDAO.reduceMedicineQuantity(
-                        selectedMedicine.getMaThuoc(), soLuongCan
-                );
-                if (!reduced) {
-                    showAlert("Lỗi", "Không thể cập nhật tồn kho. Hãy tải lại danh sách thuốc.", Alert.AlertType.ERROR);
-                    return;
-                }
-            } catch (Exception ex) {
-                ex.printStackTrace();
-                showAlert("Lỗi", "Không thể cập nhật tồn kho: " + ex.getMessage(), Alert.AlertType.ERROR);
-                return;
-            }
-
             if (onMedicineSelected != null) {
                 onMedicineSelected.accept(medicineForBill);
             }
-            showAlert("Thành công", "Đã thêm thuốc vào đơn khám!", Alert.AlertType.INFORMATION);
 
             Stage stage = (Stage) tfSearch.getScene().getWindow();
             if (stage != null) {
@@ -225,6 +220,22 @@ public class MedicineSelectionDialogController {
 
     public void setOnMedicineSelected(Consumer<MedicineModel> callback) {
         this.onMedicineSelected = callback;
+    }
+
+    public void setExtraAvailable(ToIntFunction<String> extraAvailable) {
+        this.extraAvailable = extraAvailable == null ? maThuoc -> 0 : extraAvailable;
+        if (selectedMedicine != null) {
+            updateSelectedMedicineInfo();
+        }
+    }
+
+    /** So luong toi da con ke duoc cho thuoc nay tren phieu dang mo. */
+    private int maxQuantity(MedicineModel medicine) {
+        return medicine.getSoLuong() + extraAvailable.applyAsInt(medicine.getMaThuoc());
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     private void showAlert(String title, String content, Alert.AlertType type) {

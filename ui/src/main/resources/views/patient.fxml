@@ -36,7 +36,9 @@
             <TextField fx:id="tfSearch" promptText="Tìm theo mã hoặc tên bệnh nhân..." styleClass="pill-search-field" HBox.hgrow="ALWAYS" />
         </HBox>
         <Button fx:id="btnSearchHistory" onAction="#handleOpenHistory"
-                styleClass="btn-primary" text="Tra cứu lịch sử khám" />
+                styleClass="btn-secondary" text="Tra cứu lịch sử khám" />
+        <Button fx:id="btnAddPatient" onAction="#handleAddPatient"
+                styleClass="btn-primary" text="+ Thêm bệnh nhân" />
     </HBox>
 
     <!-- Bảng danh sách bệnh nhân TableView chuẩn Mint Green -->
@@ -53,5 +55,13 @@
             <Label style="-fx-text-fill: #94A3B8;" text="Không có hồ sơ bệnh nhân nào" />
         </placeholder>
     </TableView>
+
+    <!-- Thao tac voi benh nhan dang chon -->
+    <HBox alignment="CENTER_LEFT" spacing="10.0">
+        <Button fx:id="btnEditPatient" onAction="#handleEditPatient"
+                styleClass="btn-blue" text="✎ Xem / Sửa" />
+        <Button fx:id="btnDeletePatient" onAction="#handleDeletePatient"
+                styleClass="btn-outline-danger" text="Xóa bệnh nhân" />
+    </HBox>
 
 </VBox>

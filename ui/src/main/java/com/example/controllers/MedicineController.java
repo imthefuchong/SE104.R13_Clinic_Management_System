@@ -219,19 +219,8 @@ public class MedicineController implements MedicineDataChangeListener {
                 System.err.println("Không thể nạp thuốc từ DB: " + e.getMessage());
             }
 
-            if (list == null || list.isEmpty()) {
-                list = List.of(
-                        new MedicineModel("TH001", "Paracetamol 500mg", "Giảm đau, hạ sốt", 500, 2000, "Viên", "Uống 1-2 viên", "Đang sử dụng"),
-                        new MedicineModel("TH002", "Amlodipine 5mg", "Ổn định huyết áp", 300, 3500, "Viên", "Uống mỗi ngày", "Đang sử dụng"),
-                        new MedicineModel("TH003", "Omeprazole 20mg", "Giảm tiết acid dạ dày", 200, 4000, "Viên", "Uống trước ăn", "Đang sử dụng"),
-                        new MedicineModel("TH004", "Vitamin C 500mg", "Tăng sức đề kháng", 800, 1500, "Viên", "Uống buổi sáng", "Ngưng sử dụng"),
-                        new MedicineModel("TH005", "Ibuprofen 400mg", "Giảm đau, kháng viêm", 750, 3000, "Viên", "Uống sau ăn", "Đang sử dụng"),
-                        new MedicineModel("TH006", "Metformin 500mg", "Điều trị tiểu đường", 600, 2500, "Viên", "Uống theo chỉ định", "Đang sử dụng"),
-                        new MedicineModel("TH007", "Atorvastatin 20mg", "Hạ mỡ máu", 400, 5000, "Viên", "Uống buổi tối", "Ngưng sử dụng"),
-                        new MedicineModel("TH008", "Losartan 50mg", "Điều trị tăng huyết áp", 550, 4500, "Viên", "Uống mỗi ngày", "Đang sử dụng"),
-                        new MedicineModel("TH009", "Theophylline 100mg", "Giãn phế quản", 300, 3500, "Viên", "Uống sau ăn", "Đang sử dụng"),
-                        new MedicineModel("TH010", "Vitamin D 1000IU", "Bổ sung vitamin D", 650, 2000, "Viên", "Uống buổi sáng", "Đang sử dụng")
-                );
+            if (list == null) {
+                list = List.of();
             }
 
             medicineList.setAll(list);

@@ -2,6 +2,7 @@ package com.example.controllers;
 
 import com.example.DAO.PatientDAO;
 import com.example.model.PatientModel;
+import com.example.service.PatientService;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -40,6 +41,12 @@ public class PatientController implements PatientDataChangeListener {
     private Label lblTotalPatients;
     @FXML
     private Button btnSearchHistory;
+    @FXML
+    private Button btnAddPatient;
+    @FXML
+    private Button btnEditPatient;
+    @FXML
+    private Button btnDeletePatient;
 
     private ObservableList<PatientModel> patientList;
     private FilteredList<PatientModel> filteredData;
@@ -73,6 +80,15 @@ public class PatientController implements PatientDataChangeListener {
         // Thiết lập tìm kiếm
         setupSearch();
 
+        // Nút Xem/Sửa, Xóa chỉ bật khi đã chọn bệnh nhân
+        btnEditPatient.setDisable(true);
+        btnDeletePatient.setDisable(true);
+        tvPatient.getSelectionModel().selectedItemProperty().addListener(
+                (obs, oldValue, selected) -> {
+                    btnEditPatient.setDisable(selected == null);
+                    btnDeletePatient.setDisable(selected == null);
+                });
+
         // Số lượng bệnh nhân
         updatePatientCount();
     }
@@ -90,6 +106,44 @@ public class PatientController implements PatientDataChangeListener {
         }
     }
 
+    /** UC06 - Thêm hồ sơ bệnh nhân mới (mã lấy từ AppointmentService.nextPatientId). */
+    @FXML
+    private void handleAddPatient() {
+        showPatientDetailPopUp(null);
+    }
+
+    @FXML
+    private void handleEditPatient() {
+        PatientModel selected = tvPatient.getSelectionModel().getSelectedItem();
+        if (selected != null) {
+            showPatientDetailPopUp(selected);
+        }
+    }
+
+    /** UC06 - Xóa bệnh nhân; bệnh nhân đã có lượt khám hoặc phiếu khám thì bị chặn. */
+    @FXML
+    private void handleDeletePatient() {
+        PatientModel selected = tvPatient.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            showAlert("Chưa chọn bệnh nhân", "Vui lòng chọn bệnh nhân cần xóa.");
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Xóa bệnh nhân");
+        confirm.setHeaderText(null);
+        confirm.setContentText("Xóa hồ sơ bệnh nhân " + selected.getHoTen()
+                + " (" + selected.getMaBenhNhan() + ")?");
+        confirm.showAndWait().filter(ButtonType.OK::equals).ifPresent(answer -> {
+            String error = PatientService.deletePatient(selected);
+            if (error != null) {
+                showAlert("Không thể xóa", error);
+                return;
+            }
+            onDataChanged(selected, "DELETE");
+        });
+    }
+
+    /** patientModel == null nghĩa là mở form thêm mới. */
     private void showPatientDetailPopUp(PatientModel patientModel) {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/views/patient_detail_dialog.fxml"));
@@ -97,11 +151,15 @@ public class PatientController implements PatientDataChangeListener {
 
             // Lấy controller để truyền dữ liệu
             PatientDetailDialogController controller = loader.getController();
-            controller.setPatient(patientModel);
+            if (patientModel == null) {
+                controller.setNewPatientMode();
+            } else {
+                controller.setPatient(patientModel);
+            }
 
             // Tạo stage mới (window mới)
             Stage dialogStage = new Stage();
-            dialogStage.setTitle("Chi tiết bệnh nhân");
+            dialogStage.setTitle(patientModel == null ? "Thêm bệnh nhân" : "Chi tiết bệnh nhân");
             dialogStage.initModality(Modality.APPLICATION_MODAL);
             dialogStage.setScene(new Scene(root));
 
@@ -176,24 +234,8 @@ public class PatientController implements PatientDataChangeListener {
             System.err.println("Không thể nạp dữ liệu bệnh nhân từ DB: " + e.getMessage());
         }
 
-        if (list == null || list.isEmpty()) {
-            list = List.of(
-                    new PatientModel("BN001", "Nguyễn Văn H", java.time.LocalDate.of(1985, 5, 15), "09798001234", "Nam", "123 Nguyễn Văn Cừ, Hà Nội"),
-                    new PatientModel("BN002", "Trần Thị I", java.time.LocalDate.of(1990, 8, 20), "09090002345", "Nữ", "45 Lê Lợi, Đà Nẵng"),
-                    new PatientModel("BN003", "Lê Văn J", java.time.LocalDate.of(1992, 3, 10), "09090003456", "Nam", "78 Phạm Văn Đồng, Hà Nội"),
-                    new PatientModel("BN004", "Phạm Thị K", java.time.LocalDate.of(1991, 11, 25), "0912345678", "Nữ", "32 Trần Hưng Đạo, TP.HCM"),
-                    new PatientModel("BN005", "Hoàng Văn L", java.time.LocalDate.of(1988, 2, 14), "0912345679", "Nam", "56 Nguyễn Huệ, Hà Nội"),
-                    new PatientModel("BN006", "Vũ Thị M", java.time.LocalDate.of(1993, 1, 9), "0923456780", "Nữ", "12 Lý Thường Kiệt, Đà Nẵng"),
-                    new PatientModel("BN007", "Đặng Văn N", java.time.LocalDate.of(1990, 4, 18), "0923456781", "Nam", "89 Bà Triệu, Hà Nội"),
-                    new PatientModel("BN008", "Bùi Thị O", java.time.LocalDate.of(1994, 6, 12), "0934567892", "Nữ", "29 Hai Bà Trưng, TP.HCM"),
-                    new PatientModel("BN009", "Ngô Văn P", java.time.LocalDate.of(1987, 9, 7), "0934567893", "Nam", "66 Trần Phú, Đà Nẵng"),
-                    new PatientModel("BN010", "Đỗ Thị Q", java.time.LocalDate.of(1995, 10, 3), "0978901234", "Nữ", "77 Nguyễn Văn Cừ, Hà Nội"),
-                    new PatientModel("BN011", "Lê Văn R", java.time.LocalDate.of(1991, 12, 21), "0978901235", "Nam", "88 Lê Thánh Tông, TP.HCM"),
-                    new PatientModel("BN012", "Cao Thị S", java.time.LocalDate.of(1993, 2, 17), "0989012345", "Nữ", "11 Trần Duy Hưng, Hà Nội"),
-                    new PatientModel("BN013", "Trương Văn T", java.time.LocalDate.of(1989, 7, 30), "0990123456", "Nam", "23 Nguyễn Khuyến, Đà Nẵng"),
-                    new PatientModel("BN014", "Lý Thị U", java.time.LocalDate.of(1992, 3, 8), "0901234567", "Nữ", "33 Phan Đình Phùng, Hà Nội"),
-                    new PatientModel("BN015", "Mai Văn V", java.time.LocalDate.of(1990, 9, 15), "0912345670", "Nam", "44 Võ Văn Tần, TP.HCM")
-            );
+        if (list == null) {
+            list = List.of();
         }
 
         patientList = FXCollections.observableArrayList(list);
@@ -218,11 +260,12 @@ public class PatientController implements PatientDataChangeListener {
                 // So sánh tên, mã bệnh nhân, số điện thoại
                 String lowerCaseFilter = newValue.toLowerCase();
 
-                if (patient.getHoTen().toLowerCase().contains(lowerCaseFilter)) {
+                if (patient.getHoTen() != null && patient.getHoTen().toLowerCase().contains(lowerCaseFilter)) {
                     return true;
                 } else if (patient.getMaBenhNhan().toLowerCase().contains(lowerCaseFilter)) {
                     return true;
-                } else if (patient.getSoDienThoai().toLowerCase().contains(lowerCaseFilter)) {
+                } else if (patient.getSoDienThoai() != null
+                        && patient.getSoDienThoai().toLowerCase().contains(lowerCaseFilter)) {
                     return true;
                 } else if (patient.getDiaChi() != null
                         && patient.getDiaChi().toLowerCase().contains(lowerCaseFilter)) {
@@ -238,7 +281,7 @@ public class PatientController implements PatientDataChangeListener {
     }
 
     private void showAlert(String title, String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
+        Alert alert = new Alert(Alert.AlertType.WARNING);
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(message);

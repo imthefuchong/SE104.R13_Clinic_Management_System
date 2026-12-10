@@ -60,7 +60,7 @@ public class MedicineDAO {
             stmt.setDouble(5, medicine.getGiaTien());
             stmt.setString(6, medicine.getDonVi());
             stmt.setString(7, medicine.getHuongDanSuDung());
-            stmt.setDate(8, java.sql.Date.valueOf(hanSuDung));
+            stmt.setDate(8, hanSuDung == null ? null : java.sql.Date.valueOf(hanSuDung));
             stmt.setString(9, medicine.getTrangThai());
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {
@@ -72,7 +72,8 @@ public class MedicineDAO {
     public static boolean updateMedicine(MedicineModel medicine) {
         String sql = """
             UPDATE Thuoc
-            SET TenThuoc = ?, CongDung = ?, SoLuong = ?, GiaTien = ?, DonVi = ?, HuongDanSuDung = ?, TrangThai = ?
+            SET TenThuoc = ?, CongDung = ?, SoLuong = ?, GiaTien = ?, DonVi = ?, HuongDanSuDung = ?, TrangThai = ?,
+                HanSuDung = COALESCE(?, HanSuDung)
             WHERE MaThuoc = ?
             """;
 
@@ -86,7 +87,8 @@ public class MedicineDAO {
             stmt.setString(5, medicine.getDonVi());
             stmt.setString(6, medicine.getHuongDanSuDung());
             stmt.setString(7, medicine.getTrangThai());
-            stmt.setString(8, medicine.getMaThuoc());
+            stmt.setDate(8, medicine.getHanSuDung() == null ? null : java.sql.Date.valueOf(medicine.getHanSuDung()));
+            stmt.setString(9, medicine.getMaThuoc());
             return stmt.executeUpdate() > 0;
 
         } catch (SQLException e) {
@@ -108,6 +110,23 @@ public class MedicineDAO {
         }
     }
 
+    /** Thuoc da nam trong don thuoc (CTDonThuoc) thi khong duoc xoa. */
+    public static boolean isUsedInPrescription(String maThuoc) {
+        String sql = "SELECT EXISTS (SELECT 1 FROM CTDonThuoc WHERE MaThuoc = ?)";
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maThuoc);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
+            }
+        } catch (SQLException e) {
+            System.err.println("Lỗi khi kiểm tra thuốc trong đơn: " + e.getMessage());
+        }
+        // Khong kiem tra duoc thi coi nhu dang duoc dung de tranh xoa nham
+        return true;
+    }
+
+    // Goi MedicineService.deleteMedicine de duoc kiem tra don thuoc truoc khi xoa.
     public static boolean deleteMedicine(String maThuoc) {
         String sql = "DELETE FROM Thuoc WHERE MaThuoc = ?";
         try (Connection conn = DatabaseConnector.connect();
@@ -230,25 +249,7 @@ public class MedicineDAO {
         }
     }
 
-    // Phương thức mới: Giảm số lượng thuốc trong kho
-    public static boolean reduceMedicineQuantity(String maThuoc, int soLuongGiam) {
-        String sql = "UPDATE Thuoc SET SoLuong = SoLuong - ? WHERE MaThuoc = ? AND SoLuong >= ?";
-        
-        try (Connection conn = DatabaseConnector.connect();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setInt(1, soLuongGiam);
-            stmt.setString(2, maThuoc);
-            stmt.setInt(3, soLuongGiam); // Đảm bảo số lượng còn lại >= số lượng cần giảm
-            
-            int result = stmt.executeUpdate();
-            return result > 0;
-            
-        } catch (SQLException e) {
-            System.err.println("Lỗi khi giảm số lượng thuốc: " + e.getMessage());
-            throw new RuntimeException(e);
-        }
-    }
+    // Ton kho chi bi tru khi luu phieu kham: xem DonThuocDAO.reduceStock (goi tu ExamService.saveExam).
 
     // Phương thức kiểm tra số lượng thuốc có đủ không
     public static boolean checkMedicineAvailability(String maThuoc, int soLuongCan) {
@@ -283,6 +284,10 @@ public class MedicineDAO {
         medicine.setHuongDanSuDung(rs.getString("HuongDanSuDung"));
         if (hasColumn(rs, "TrangThai")) {
             medicine.setTrangThai(rs.getString("TrangThai"));
+        }
+        if (hasColumn(rs, "HanSuDung")) {
+            Date hanSuDung = rs.getDate("HanSuDung");
+            medicine.setHanSuDung(hanSuDung == null ? null : hanSuDung.toLocalDate());
         }
         return medicine;
     }
