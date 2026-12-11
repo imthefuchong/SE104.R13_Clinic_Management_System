@@ -103,6 +103,9 @@ public class AccountController {
     }
 
     private void configureActionColumn() {
+        colAction.setCellValueFactory(row -> new javafx.beans.property.ReadOnlyObjectWrapper<>(
+                row.getValue()
+        ));
         colAction.setCellFactory(column -> new TableCell<>() {
             private final Button button = new Button();
 
@@ -123,7 +126,7 @@ public class AccountController {
                 if (empty || account == null) {
                     setGraphic(null);
                 } else {
-                    button.setText("Đã khóa".equals(account.getStatus()) ? "Mở khóa" : "Khóa");
+                    button.setText(account.isLocked() ? "Mở khóa" : "Khóa");
                     button.setDisable(account.isLoggedIn());
                     setGraphic(button);
                 }
@@ -219,7 +222,12 @@ public class AccountController {
 
     private void updateTotal() {
         if (lblTotal != null) {
-            lblTotal.setText("Tổng số tài khoản: " + accounts.size());
+            int shown = filteredAccounts == null ? accounts.size() : filteredAccounts.size();
+            if (shown == accounts.size()) {
+                lblTotal.setText("Tổng số tài khoản: " + accounts.size());
+            } else {
+                lblTotal.setText("Hiển thị: " + shown + " / " + accounts.size() + " tài khoản");
+            }
         }
     }
 
@@ -229,7 +237,9 @@ public class AccountController {
         btnResetPassword.setDisable(!selected);
         btnToggleStatus.setDisable(!selected || account.isLoggedIn());
         if (selected) {
-            btnToggleStatus.setText("Đã khóa".equals(account.getStatus()) ? "Mở khóa" : "Khóa/Mở khóa");
+            btnToggleStatus.setText(account.isLocked() ? "🔓 Mở khóa" : "🔒 Khóa");
+        } else {
+            btnToggleStatus.setText("🔒 Khóa/Mở khóa");
         }
     }
 
@@ -295,6 +305,10 @@ public class AccountController {
         }
         if (!demoMode) {
             try {
+                if (AccountDAO.existsByUsername(form.username())) {
+                    showAlert(Alert.AlertType.WARNING, "Tên đăng nhập \"" + form.username() + "\" đã tồn tại.");
+                    return false;
+                }
                 if (!AccountDAO.create(
                         form.employeeId(), form.username(), form.password(), form.roleId(), form.status()
                 )) {
@@ -302,6 +316,7 @@ public class AccountController {
                     return false;
                 }
                 loadAccounts();
+                showAlert(Alert.AlertType.INFORMATION, "Đã tạo tài khoản \"" + form.username() + "\" thành công.");
                 return true;
             } catch (SQLException exception) {
                 showAlert(Alert.AlertType.ERROR, "Tạo tài khoản thất bại: " + exception.getMessage());
@@ -321,6 +336,18 @@ public class AccountController {
         if (account == null) {
             return false;
         }
+        boolean targetLocked = "Đã khóa".equalsIgnoreCase(form.status()) || "Khóa".equalsIgnoreCase(form.status());
+        if (account.isLoggedIn() && targetLocked) {
+            showAlert(Alert.AlertType.WARNING, "Không thể khóa tài khoản đang đăng nhập.");
+            return false;
+        }
+        boolean losingAdminRole = account.isAdmin()
+                && (!"ADMIN".equalsIgnoreCase(form.roleId()) || targetLocked);
+        if (losingAdminRole && isLastActiveAdmin(account.getEmployeeId())) {
+            showAlert(Alert.AlertType.WARNING,
+                    "Không thể thay đổi vì hệ thống phải giữ ít nhất một quản trị viên đang hoạt động.");
+            return false;
+        }
         if (!demoMode) {
             try {
                 if (!AccountDAO.update(form.employeeId(), form.roleId(), form.status())) {
@@ -328,6 +355,8 @@ public class AccountController {
                     return false;
                 }
                 loadAccounts();
+                showAlert(Alert.AlertType.INFORMATION,
+                        "Đã cập nhật tài khoản \"" + account.getUsername() + "\". Quyền mới có hiệu lực từ lần đăng nhập tiếp theo.");
                 return true;
             } catch (SQLException exception) {
                 showAlert(Alert.AlertType.ERROR, "Cập nhật tài khoản thất bại: " + exception.getMessage());
@@ -362,7 +391,12 @@ public class AccountController {
             showAlert(Alert.AlertType.WARNING, "Không thể khóa tài khoản đang đăng nhập.");
             return;
         }
-        String newStatus = "Đã khóa".equals(account.getStatus()) ? "Hoạt động" : "Đã khóa";
+        String newStatus = account.isLocked() ? "Hoạt động" : "Đã khóa";
+        if ("Đã khóa".equals(newStatus) && account.isAdmin() && isLastActiveAdmin(account.getEmployeeId())) {
+            showAlert(Alert.AlertType.WARNING,
+                    "Không thể khóa quản trị viên hoạt động cuối cùng của hệ thống.");
+            return;
+        }
         Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
         confirmation.setTitle("Thay đổi trạng thái tài khoản");
         confirmation.setHeaderText(null);
@@ -387,6 +421,22 @@ public class AccountController {
             applyFilter();
             updateSelectionActions(account);
         });
+    }
+
+    private boolean isLastActiveAdmin(String employeeId) {
+        if (!demoMode) {
+            try {
+                return AccountDAO.countActiveAdminsExcluding(employeeId) == 0;
+            } catch (SQLException exception) {
+                System.err.println("Không thể kiểm tra số quản trị viên hoạt động: " + exception.getMessage());
+            }
+        }
+        long otherActiveAdmins = accounts.stream()
+                .filter(a -> !a.getEmployeeId().equals(employeeId))
+                .filter(AccountModel::isAdmin)
+                .filter(a -> !a.isLocked())
+                .count();
+        return otherActiveAdmins == 0;
     }
 
     private AccountModel findAccount(String employeeId) {

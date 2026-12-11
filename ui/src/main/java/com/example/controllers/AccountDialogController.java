@@ -1,5 +1,6 @@
 package com.example.controllers;
 
+import com.example.DAO.AccountDAO;
 import com.example.model.AccountModel;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
@@ -12,6 +13,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -67,11 +69,19 @@ public class AccountDialogController {
         lblTitle.setText("Tạo tài khoản");
         lblEmployee.setText("Nhân viên");
         cbEmployee.getItems().setAll(employeeLabels);
+        cbEmployee.setOnAction(event -> syncRoleWithSelectedEmployee());
         cbEmployee.getSelectionModel().selectFirst();
+        syncRoleWithSelectedEmployee();
         cbEmployee.setVisible(true);
         cbEmployee.setManaged(true);
         tfEmployee.setVisible(false);
         tfEmployee.setManaged(false);
+        tfUsername.setEditable(true);
+        tfUsername.clear();
+        pfPassword.clear();
+        pfConfirmPassword.clear();
+        cbStatus.setDisable(false);
+        cbStatus.setValue("Hoạt động");
         roleRow.setVisible(true);
         roleRow.setManaged(true);
         statusRow.setVisible(true);
@@ -81,8 +91,27 @@ public class AccountDialogController {
         confirmPasswordRow.setVisible(false);
         confirmPasswordRow.setManaged(false);
         pfPassword.setPromptText("Mật khẩu mới");
+        lblPasswordNote.setVisible(true);
+        lblPasswordNote.setManaged(true);
         lblPasswordNote.setText("Mật khẩu có ít nhất 8 ký tự");
         btnSave.setText("Tạo tài khoản");
+    }
+
+    private void syncRoleWithSelectedEmployee() {
+        String selectedEmployee = cbEmployee.getValue();
+        if (selectedEmployee == null || !selectedEmployee.contains(" - ")) {
+            return;
+        }
+        String employeeId = selectedEmployee.split(" - ", 2)[0].trim();
+        try {
+            String roleId = AccountDAO.getRoleIdByEmployeeId(employeeId);
+            String label = labelFromRoleId(roleId);
+            if (!label.isEmpty()) {
+                cbRole.setValue(label);
+            }
+        } catch (SQLException ignored) {
+            // Keep current ComboBox selection when DB is unavailable
+        }
     }
 
     public void configureEdit(AccountModel account, Predicate<AccountForm> onSave) {
@@ -99,7 +128,8 @@ public class AccountDialogController {
         tfUsername.setText(account.getUsername());
         tfUsername.setEditable(false);
         cbRole.setValue(account.getRoleLabel());
-        cbStatus.setValue(account.getStatus());
+        cbStatus.setValue(account.isLocked() ? "Đã khóa" : "Hoạt động");
+        cbStatus.setDisable(account.isLoggedIn());
         roleRow.setVisible(true);
         roleRow.setManaged(true);
         statusRow.setVisible(true);
@@ -108,8 +138,11 @@ public class AccountDialogController {
         passwordRow.setManaged(false);
         confirmPasswordRow.setVisible(false);
         confirmPasswordRow.setManaged(false);
-        lblPasswordNote.setVisible(false);
-        lblPasswordNote.setManaged(false);
+        lblPasswordNote.setVisible(true);
+        lblPasswordNote.setManaged(true);
+        lblPasswordNote.setText(account.isLoggedIn()
+                ? "Không thể khóa tài khoản đang đăng nhập. Quyền mới có hiệu lực từ lần đăng nhập tiếp theo."
+                : "Quyền mới có hiệu lực từ lần đăng nhập tiếp theo.");
         btnSave.setText("Lưu thay đổi");
     }
 
@@ -158,6 +191,10 @@ public class AccountDialogController {
                 showError("Vui lòng nhập tên đăng nhập.");
                 return;
             }
+            if (username.contains(" ")) {
+                showError("Tên đăng nhập không được chứa khoảng trắng.");
+                return;
+            }
             if (password.length() < 8) {
                 showError("Mật khẩu phải có ít nhất 8 ký tự.");
                 return;
@@ -191,6 +228,16 @@ public class AccountDialogController {
         if (onSave != null && onSave.test(form)) {
             close();
         }
+    }
+
+    private String labelFromRoleId(String roleId) {
+        return switch (roleId == null ? "" : roleId.toUpperCase()) {
+            case "ADMIN" -> "Quản trị viên";
+            case "DOCTOR" -> "Bác sĩ";
+            case "NURSE" -> "Y tá";
+            case "MANAGER" -> "Quản lý";
+            default -> "";
+        };
     }
 
     private String roleIdFromLabel(String label) {

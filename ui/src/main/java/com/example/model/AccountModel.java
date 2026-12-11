@@ -58,11 +58,23 @@ public class AccountModel {
         return loggedIn;
     }
 
-    public String getDisplayStatus() {
-        if ("Đã khóa".equals(status)) {
-            return status;
+    public boolean isLocked() {
+        if (status == null) {
+            return false;
         }
-        return loggedIn ? "Đang đăng nhập" : status;
+        String normalized = status.trim();
+        return "Đã khóa".equalsIgnoreCase(normalized) || "Khóa".equalsIgnoreCase(normalized);
+    }
+
+    public boolean isAdmin() {
+        return "ADMIN".equalsIgnoreCase(roleId);
+    }
+
+    public String getDisplayStatus() {
+        if (isLocked()) {
+            return "Đã khóa";
+        }
+        return loggedIn ? "Đang đăng nhập" : (status == null || status.isBlank() ? "Hoạt động" : status);
     }
 
     public void setRoleId(String roleId) {

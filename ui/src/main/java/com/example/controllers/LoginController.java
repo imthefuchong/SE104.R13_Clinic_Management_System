@@ -94,7 +94,7 @@ public class LoginController {
             return;
         }
 
-        if ("Đã khóa".equals(account.getStatus())) {
+        if (account.isLocked()) {
             showMessage("Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.");
             return;
         }

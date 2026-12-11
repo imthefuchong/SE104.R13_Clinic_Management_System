@@ -63,6 +63,50 @@ public class AccountDAO {
         return employees;
     }
 
+    public static String getRoleIdByEmployeeId(String employeeId) throws SQLException {
+        String sql = "SELECT RoleID FROM NhanVien WHERE MaNhanVien = ?";
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, employeeId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? resultSet.getString("RoleID") : null;
+            }
+        }
+    }
+
+    public static boolean existsByUsername(String username) throws SQLException {
+        if (username == null || username.isBlank()) {
+            return false;
+        }
+        String sql = "SELECT 1 FROM NhanVien WHERE LOWER(TRIM(TenDangNhap)) = LOWER(?)";
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, username.trim());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        }
+    }
+
+    public static int countActiveAdminsExcluding(String excludedEmployeeId) throws SQLException {
+        String sql = """
+                SELECT COUNT(*)
+                FROM NhanVien
+                WHERE UPPER(RoleID) = 'ADMIN'
+                  AND TenDangNhap IS NOT NULL
+                  AND TRIM(TenDangNhap) <> ''
+                  AND COALESCE(TrangThaiTaiKhoan, 'Hoạt động') NOT IN ('Đã khóa', 'Khóa')
+                  AND MaNhanVien <> ?
+                """;
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, excludedEmployeeId == null ? "" : excludedEmployeeId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? resultSet.getInt(1) : 0;
+            }
+        }
+    }
+
     public static boolean create(
             String employeeId,
             String username,
@@ -70,6 +114,7 @@ public class AccountDAO {
             String roleId,
             String status
     ) throws SQLException {
+        String normalizedStatus = (status == null || status.isBlank()) ? "Hoạt động" : status.trim();
         String sql = """
                 UPDATE NhanVien
                 SET TenDangNhap = ?, MatKhau = ?, RoleID = ?, TrangThaiTaiKhoan = ?
@@ -78,10 +123,10 @@ public class AccountDAO {
                 """;
         try (Connection connection = connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, username);
+            statement.setString(1, username.trim());
             statement.setString(2, PasswordUtil.hashIfNeeded(password));
             statement.setString(3, roleId);
-            statement.setString(4, status);
+            statement.setString(4, normalizedStatus);
             statement.setString(5, employeeId);
             return statement.executeUpdate() == 1;
         }
