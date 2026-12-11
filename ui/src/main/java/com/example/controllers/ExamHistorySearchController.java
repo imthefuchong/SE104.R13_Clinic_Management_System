@@ -1,5 +1,7 @@
 package com.example.controllers;
 
+import com.example.model.AppointmentRow;
+import com.example.service.AppointmentService;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -12,7 +14,6 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 
 public class ExamHistorySearchController {
@@ -51,18 +52,15 @@ public class ExamHistorySearchController {
 
     @FXML
     private void initialize() {
-        // Khởi tạo ngày hiện tại
         dpNgayKham.setValue(LocalDate.now());
+        dpNgayKham.valueProperty().addListener((obs, oldVal, newVal) -> {
+            loadDataForDate(newVal != null ? newVal : LocalDate.now());
+            handleSearch();
+        });
 
-        cbLoaiBenh.getItems().addAll(
-                "Tất cả",
-                "Loại bệnh 1",
-                "Loại bệnh 2",
-                "Loại bệnh 3"
-        );
+        cbLoaiBenh.getItems().setAll("Tất cả", "Đang chờ", "Đã khám");
         cbLoaiBenh.setValue("Tất cả");
 
-        // Cấu hình các cột
         colSTT.setCellValueFactory(d -> new ReadOnlyStringWrapper(d.getValue().stt()));
         colMaBN.setCellValueFactory(d -> new ReadOnlyStringWrapper(d.getValue().maBN()));
         colHoTen.setCellValueFactory(d -> new ReadOnlyStringWrapper(d.getValue().hoTen()));
@@ -71,7 +69,6 @@ public class ExamHistorySearchController {
         colDiaChi.setCellValueFactory(d -> new ReadOnlyStringWrapper(d.getValue().diaChi()));
         colTrangThai.setCellValueFactory(d -> new ReadOnlyStringWrapper(d.getValue().trangThai()));
 
-        // Badge màu sắc cho cột trạng thái
         colTrangThai.setCellFactory(column -> new TableCell<>() {
             private final Circle dot = new Circle(4);
             private final Label label = new Label();
@@ -108,45 +105,50 @@ public class ExamHistorySearchController {
             }
         });
 
-        // Nạp dữ liệu mẫu
-        loadInitialData();
-
         filteredData = new FilteredList<>(masterData, p -> true);
         tvResults.setItems(filteredData);
+        loadDataForDate(dpNgayKham.getValue());
         updateCountLabel();
     }
 
-    private void loadInitialData() {
+    private void loadDataForDate(LocalDate date) {
         masterData.clear();
-        masterData.addAll(
-                new ExamSearchItem("1", "BN001", "Nguyễn Văn An", "Nam", "1990", "Hà Nội", "Đã khám"),
-                new ExamSearchItem("2", "BN002", "Trần Thị Bình", "Nữ", "1985", "Đà Nẵng", "Đã khám"),
-                new ExamSearchItem("3", "BN003", "Lê Văn Cường", "Nam", "2000", "TP. Hồ Chí Minh", "Đang chờ"),
-                new ExamSearchItem("4", "BN004", "Phạm Thị Dung", "Nữ", "1995", "Cần Thơ", "Đang chờ"),
-                new ExamSearchItem("5", "BN005", "Hoàng Văn Em", "Nam", "1988", "Hải Phòng", "Đã khám"),
-                new ExamSearchItem("6", "BN006", "Vũ Thị Giang", "Nữ", "1992", "Huế", "Đang chờ"),
-                new ExamSearchItem("7", "BN007", "Đặng Văn Hải", "Nam", "1998", "Nghệ An", "Đã khám")
-        );
+        List<AppointmentRow> rows = AppointmentService.getDailyList(date);
+        int idx = 1;
+        for (AppointmentRow r : rows) {
+            masterData.add(new ExamSearchItem(
+                    String.valueOf(idx++),
+                    r.maBenhNhan() == null ? "" : r.maBenhNhan(),
+                    r.hoTen() == null ? "" : r.hoTen(),
+                    r.gioiTinh() == null ? "" : r.gioiTinh(),
+                    r.namSinh() == null ? "" : r.namSinh(),
+                    r.diaChi() == null ? "" : r.diaChi(),
+                    r.status()
+            ));
+        }
     }
 
     @FXML
     public void handleSearch() {
         String keyword = tfHoTen.getText() == null ? "" : tfHoTen.getText().trim().toLowerCase();
-        String selectedDisease = cbLoaiBenh.getValue();
-        String symptom = tfTrieuChung.getText() == null ? "" : tfTrieuChung.getText().trim().toLowerCase();
+        String selectedStatus = cbLoaiBenh.getValue();
+        String extra = tfTrieuChung == null || tfTrieuChung.getText() == null
+                ? "" : tfTrieuChung.getText().trim().toLowerCase();
 
         filteredData.setPredicate(item -> {
             boolean matchName = keyword.isEmpty()
                     || item.hoTen().toLowerCase().contains(keyword)
                     || item.maBN().toLowerCase().contains(keyword);
 
-            boolean matchDisease = selectedDisease == null
-                    || "Tất cả".equalsIgnoreCase(selectedDisease)
-                    || item.diaChi().toLowerCase().contains(selectedDisease.toLowerCase());
-            boolean matchSymptom = symptom.isEmpty()
-                    || item.trangThai().toLowerCase().contains(symptom);
+            boolean matchStatus = selectedStatus == null
+                    || "Tất cả".equalsIgnoreCase(selectedStatus)
+                    || item.trangThai().equalsIgnoreCase(selectedStatus);
 
-            return matchName && matchDisease && matchSymptom;
+            boolean matchExtra = extra.isEmpty()
+                    || item.diaChi().toLowerCase().contains(extra)
+                    || item.trangThai().toLowerCase().contains(extra);
+
+            return matchName && matchStatus && matchExtra;
         });
 
         updateCountLabel();
@@ -157,14 +159,16 @@ public class ExamHistorySearchController {
         dpNgayKham.setValue(LocalDate.now());
         tfHoTen.clear();
         cbLoaiBenh.setValue("Tất cả");
-        tfTrieuChung.clear();
+        if (tfTrieuChung != null) {
+            tfTrieuChung.clear();
+        }
+        loadDataForDate(dpNgayKham.getValue());
         filteredData.setPredicate(p -> true);
         updateCountLabel();
     }
 
     @FXML
     public void handleBack() {
-        // Tùy chọn quay lại màn hình trước
         handleReset();
     }
 

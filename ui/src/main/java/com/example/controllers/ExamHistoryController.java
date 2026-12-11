@@ -1,5 +1,7 @@
 package com.example.controllers;
 
+import com.example.DAO.MedicalReportDAO;
+import com.example.model.MedicalReportModel;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -16,10 +18,15 @@ import javafx.util.StringConverter;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 public class ExamHistoryController {
     private record ExamHistoryEntry(
             String stt,
+            String maKhamBenh,
+            String maPhieuKham,
             String hoTen,
             LocalDate ngayKham,
             String loaiBenh,
@@ -39,24 +46,15 @@ public class ExamHistoryController {
     @FXML private Label lblCount;
     @FXML private Button btnViewReport;
 
-    private final ObservableList<ExamHistoryEntry> history =
-            FXCollections.observableArrayList(
-                    new ExamHistoryEntry(
-                            "1",
-                            "Bệnh nhân mẫu 01",
-                            LocalDate.of(2026, 11, 10),
-                            "Loại bệnh 1",
-                            "Triệu chứng minh họa"
-                    )
-            );
+    private final ObservableList<ExamHistoryEntry> history = FXCollections.observableArrayList();
     private FilteredList<ExamHistoryEntry> filteredHistory;
+    private final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     @FXML
     private void initialize() {
         tvHistory.setColumnResizePolicy(
                 TableView.CONSTRAINED_RESIZE_POLICY
         );
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         dpNgayKham.setConverter(new StringConverter<>() {
             @Override
             public String toString(LocalDate date) {
@@ -71,29 +69,62 @@ public class ExamHistoryController {
             }
         });
 
-        cbLoaiBenh.setItems(FXCollections.observableArrayList(
-                "Tất cả", "Loại bệnh 1", "Loại bệnh 2"
-        ));
-        cbLoaiBenh.setValue("Tất cả");
-
         colSTT.setCellValueFactory(row -> new ReadOnlyStringWrapper(row.getValue().stt()));
         colHoTen.setCellValueFactory(row -> new ReadOnlyStringWrapper(row.getValue().hoTen()));
         colNgayKham.setCellValueFactory(row -> new ReadOnlyStringWrapper(
-                row.getValue().ngayKham().format(formatter)
+                row.getValue().ngayKham() == null ? "" : row.getValue().ngayKham().format(formatter)
         ));
         colLoaiBenh.setCellValueFactory(row -> new ReadOnlyStringWrapper(row.getValue().loaiBenh()));
         colTrieuChung.setCellValueFactory(row -> new ReadOnlyStringWrapper(row.getValue().trieuChung()));
 
         filteredHistory = new FilteredList<>(history, row -> true);
         tvHistory.setItems(filteredHistory);
-        btnViewReport.setDisable(false);
+        tvHistory.getSelectionModel().selectedItemProperty().addListener(
+                (obs, oldVal, selected) -> btnViewReport.setDisable(selected == null)
+        );
         tvHistory.setOnMouseClicked(event -> {
             if (event.getClickCount() == 2) {
                 handleViewReport();
             }
         });
 
-        tvHistory.getSelectionModel().selectFirst();
+        loadHistoryFromDatabase();
+    }
+
+    private void loadHistoryFromDatabase() {
+        history.clear();
+        Set<String> diseases = new LinkedHashSet<>();
+        diseases.add("Tất cả");
+
+        List<MedicalReportModel> reports = MedicalReportDAO.getAllMedicalReports();
+        int idx = 1;
+        for (MedicalReportModel r : reports) {
+            String hoTen = r.getHoTen() == null ? "" : r.getHoTen().trim();
+            LocalDate ngayKham = r.getNgayKham();
+            String chanDoan = r.getChanDoan() == null ? "" : r.getChanDoan().trim();
+            String trieuChung = r.getLyDoKham() == null ? "" : r.getLyDoKham().trim();
+            if (!chanDoan.isEmpty()) {
+                diseases.add(chanDoan);
+            }
+            history.add(new ExamHistoryEntry(
+                    String.valueOf(idx++),
+                    r.getMaKhamBenh(),
+                    r.getMaPhieuKham(),
+                    hoTen,
+                    ngayKham,
+                    chanDoan,
+                    trieuChung
+            ));
+        }
+
+        String currentChoice = cbLoaiBenh.getValue();
+        cbLoaiBenh.setItems(FXCollections.observableArrayList(diseases));
+        cbLoaiBenh.setValue(currentChoice != null && diseases.contains(currentChoice) ? currentChoice : "Tất cả");
+
+        btnViewReport.setDisable(filteredHistory.isEmpty());
+        if (!filteredHistory.isEmpty()) {
+            tvHistory.getSelectionModel().selectFirst();
+        }
         updateCount();
     }
 
@@ -108,10 +139,13 @@ public class ExamHistoryController {
                 (name.isEmpty() || normalize(row.hoTen()).contains(name))
                         && (date == null || date.equals(row.ngayKham()))
                         && (disease == null || "Tất cả".equals(disease)
-                                || disease.equals(row.loaiBenh()))
+                                || disease.equalsIgnoreCase(row.loaiBenh()))
                         && (symptoms.isEmpty() || normalize(row.trieuChung()).contains(symptoms))
         );
-        tvHistory.getSelectionModel().selectFirst();
+        btnViewReport.setDisable(filteredHistory.isEmpty());
+        if (!filteredHistory.isEmpty()) {
+            tvHistory.getSelectionModel().selectFirst();
+        }
         updateCount();
     }
 
@@ -121,8 +155,8 @@ public class ExamHistoryController {
         dpNgayKham.setValue(null);
         cbLoaiBenh.setValue("Tất cả");
         tfTrieuChung.clear();
+        loadHistoryFromDatabase();
         filteredHistory.setPredicate(row -> true);
-        tvHistory.getSelectionModel().selectFirst();
         updateCount();
     }
 
@@ -132,7 +166,7 @@ public class ExamHistoryController {
         if (selectedEntry == null && !filteredHistory.isEmpty()) {
             selectedEntry = filteredHistory.get(0);
         }
-        if (selectedEntry == null) {
+        if (selectedEntry == null || selectedEntry.maKhamBenh() == null) {
             return;
         }
 
@@ -142,10 +176,11 @@ public class ExamHistoryController {
             );
             Parent reportView = loader.load();
             MedicalReportController controller = loader.getController();
-            controller.loadDemoReport();
+            controller.setOnSaved(this::loadHistoryFromDatabase);
+            controller.loadMedicalReportByMaKhamBenh(selectedEntry.maKhamBenh());
 
             Stage dialog = new Stage();
-            dialog.setTitle("Phiếu khám bệnh");
+            dialog.setTitle("Phiếu khám bệnh - " + selectedEntry.maPhieuKham());
             dialog.initModality(Modality.APPLICATION_MODAL);
             if (tvHistory.getScene() != null && tvHistory.getScene().getWindow() != null) {
                 dialog.initOwner(tvHistory.getScene().getWindow());
