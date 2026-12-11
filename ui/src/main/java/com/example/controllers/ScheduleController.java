@@ -80,19 +80,26 @@ public class ScheduleController {
         // Bắt sự kiện phím DELETE để xóa lịch trực
         calendarView.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.DELETE) {
-                System.out.println("Delete key pressed - selections: " + calendarView.getSelections().size());
-
+                Role currentRole = UserContext.getInstance().getRole();
+                if (currentRole != null && currentRole != Role.ADMIN && currentRole != Role.MANAGER) {
+                    showStatus("Chỉ Quản trị viên hoặc Quản lý mới được xóa lịch trực.", true);
+                    event.consume();
+                    return;
+                }
                 var selections = calendarView.getSelections();
                 if (!selections.isEmpty()) {
                     Entry<?> selectedEntry = selections.iterator().next();
 
-                    if (selectedEntry instanceof ScheduleEntry) {
-                        ScheduleEntry entry = (ScheduleEntry) selectedEntry;
-
+                    if (selectedEntry instanceof ScheduleEntry entry) {
+                        if (entry.getStartDate() != null
+                                && entry.getStartDate().isBefore(LocalDate.now())) {
+                            showStatus("Không thể xóa lịch trực ở ngày đã qua.", true);
+                            event.consume();
+                            return;
+                        }
                         boolean confirmed = confirmDelete(entry.getTitle());
                         if (!confirmed) return;
 
-                        // Xóa trong CSDL
                         boolean deleted = DutyShiftDAO.deleteDutyShift(entry.getMaLichTruc());
                         if (deleted) {
                             entry.getCalendar().removeEntry(entry);
@@ -100,8 +107,6 @@ public class ScheduleController {
                         } else {
                             showStatus("Xóa lịch trực thất bại.", true);
                         }
-
-                        // Consume event để prevent default behavior
                         event.consume();
                     }
                 } else {
@@ -331,8 +336,16 @@ public class ScheduleController {
         String name = nameField.getValue();
         String roleText = roleField.getValue();
 
-        if (date == null || code == null || code.isEmpty() || name.isEmpty() || roleText.isEmpty()) {
+        if (date == null || shift == null || shift.isBlank()
+                || code == null || code.isBlank()
+                || name == null || name.isBlank()
+                || roleText == null || roleText.isBlank()) {
             showStatus("Vui lòng nhập đầy đủ thông tin.", true);
+            return;
+        }
+
+        if (date.isBefore(LocalDate.now())) {
+            showStatus("Không thể xếp lịch trực cho ngày đã qua.", true);
             return;
         }
 
@@ -344,11 +357,21 @@ public class ScheduleController {
             return;
         }
 
-        // Sử dụng mã nhân viên đã chọn thay vì hardcode
+        if (DutyShiftDAO.existsShift(code, date, shift)) {
+            showStatus("Nhân viên " + name + " đã có lịch trực ở ca " + shift + " ngày " + date + ".", true);
+            return;
+        }
+
         String maLichTruc = UUID.randomUUID().toString().substring(0, 20);
         DutyShiftModel duty = new DutyShiftModel(maLichTruc, code, name, role, date, shift);
 
-        boolean success = DutyShiftDAO.insertDutyShift(duty, maLichTruc);
+        boolean success;
+        try {
+            success = DutyShiftDAO.insertDutyShift(duty, maLichTruc);
+        } catch (IllegalStateException ex) {
+            showStatus(ex.getMessage(), true);
+            return;
+        }
         if (!success) {
             showStatus("Lỗi khi lưu lịch trực vào CSDL.", true);
             return;
@@ -383,28 +406,11 @@ public class ScheduleController {
     }
 
     private void loadSampleEntries() {
-        try {
-            List<DutyShiftModel> shiftList = DutyShiftDAO.getAllDutyShifts();
-            if (shiftList != null && !shiftList.isEmpty()) {
-                for (DutyShiftModel duty : shiftList) {
-                    addSampleEntry(duty);
-                }
-                return;
+        List<DutyShiftModel> shiftList = DutyShiftDAO.getAllDutyShifts();
+        if (shiftList != null) {
+            for (DutyShiftModel duty : shiftList) {
+                addSampleEntry(duty);
             }
-        } catch (Exception e) {
-            System.err.println("Không thể nạp ca trực từ DB: " + e.getMessage());
-        }
-
-        // Dữ liệu mẫu demo
-        LocalDate today = LocalDate.now();
-        List<DutyShiftModel> sampleShifts = List.of(
-                new DutyShiftModel(UUID.randomUUID().toString(), "NV001", "Nguyễn Văn A", Role.DOCTOR, today, "Sáng"),
-                new DutyShiftModel(UUID.randomUUID().toString(), "NV002", "Trần Thị B", Role.NURSE, today, "Sáng"),
-                new DutyShiftModel(UUID.randomUUID().toString(), "NV005", "Hoàng Văn E", Role.DOCTOR, today.plusDays(1), "Chiều"),
-                new DutyShiftModel(UUID.randomUUID().toString(), "NV004", "Phạm Thị D", Role.NURSE, today.plusDays(1), "Chiều")
-        );
-        for (DutyShiftModel duty : sampleShifts) {
-            addSampleEntry(duty);
         }
     }
 
