@@ -33,6 +33,7 @@ public class StaffDetailController {
 
     private StaffDataChangeListener dataChangeListener;
     private boolean isEditMode = false;
+    private StaffModel editingStaff;
 
     public void setDataChangeListener(StaffDataChangeListener listener) {
         this.dataChangeListener = listener;
@@ -41,7 +42,7 @@ public class StaffDetailController {
     @FXML
     public void initialize() {
         if (cbRole != null) {
-            cbRole.getItems().setAll("Bác sĩ", "Điều dưỡng", "Dược sĩ", "Quản lý");
+            cbRole.getItems().setAll("Bác sĩ", "Y tá", "Quản lý", "Quản trị viên");
             cbRole.valueProperty().addListener((observable, oldValue, newValue) -> {
                 if (newValue != null && !isEditMode && tfId != null) {
                     generateStaffId(newValue);
@@ -109,9 +110,9 @@ public class StaffDetailController {
         if (role == null) return "NV";
         return switch (role) {
             case "Bác sĩ", "DOCTOR" -> "BS";
-            case "Điều dưỡng", "NURSE" -> "YT";
-            case "Dược sĩ", "PHARMACIST" -> "DS";
-            case "Quản lý", "MANAGER", "ADMIN" -> "QL";
+            case "Y tá", "Điều dưỡng", "NURSE" -> "YT";
+            case "Quản lý", "MANAGER" -> "QL";
+            case "Quản trị viên", "ADMIN" -> "AD";
             default -> "NV";
         };
     }
@@ -120,9 +121,9 @@ public class StaffDetailController {
         if (vnRole == null) return "DOCTOR";
         return switch (vnRole) {
             case "Bác sĩ" -> "DOCTOR";
-            case "Điều dưỡng" -> "NURSE";
-            case "Dược sĩ" -> "PHARMACIST";
+            case "Y tá", "Điều dưỡng" -> "NURSE";
             case "Quản lý" -> "MANAGER";
+            case "Quản trị viên" -> "ADMIN";
             default -> vnRole;
         };
     }
@@ -131,9 +132,9 @@ public class StaffDetailController {
         if (dbRole == null) return "Bác sĩ";
         return switch (dbRole) {
             case "DOCTOR" -> "Bác sĩ";
-            case "NURSE" -> "Điều dưỡng";
-            case "PHARMACIST" -> "Dược sĩ";
-            case "MANAGER", "ADMIN" -> "Quản lý";
+            case "NURSE" -> "Y tá";
+            case "MANAGER" -> "Quản lý";
+            case "ADMIN" -> "Quản trị viên";
             default -> dbRole;
         };
     }
@@ -141,6 +142,7 @@ public class StaffDetailController {
     public void setStaff(StaffModel staffModel) {
         if (staffModel != null) {
             isEditMode = true;
+            this.editingStaff = staffModel;
 
             if (btnRegister != null) {
                 btnRegister.setVisible(false);
@@ -162,8 +164,12 @@ public class StaffDetailController {
             if (tfEmail != null) tfEmail.setText(staffModel.getEmail());
             if (tfPhone != null) tfPhone.setText(staffModel.getPhone());
             if (tfAddress != null) tfAddress.setText(staffModel.getAddress());
-            if (tfPassword != null) tfPassword.setText(staffModel.getPassword());
+            if (tfPassword != null) {
+                tfPassword.setText("");
+                tfPassword.setPromptText("Để trống nếu không đổi mật khẩu");
+            }
             if (tfCCCD != null) tfCCCD.setText(staffModel.getCccd());
+            if (tfSalary != null) tfSalary.setText(String.valueOf((long) staffModel.getLuong()));
 
             if (cbRole != null) cbRole.setValue(mapRoleToVn(staffModel.getRole()));
             if (cbStatus != null) cbStatus.setValue(staffModel.getStatus());
@@ -181,7 +187,9 @@ public class StaffDetailController {
             }
         } else {
             isEditMode = false;
+            this.editingStaff = null;
             if (tfId != null) tfId.setText("");
+            if (tfPassword != null) tfPassword.setText("");
         }
     }
 
@@ -227,8 +235,15 @@ public class StaffDetailController {
             String email = tfEmail != null ? tfEmail.getText() : "";
             String phone = tfPhone != null ? tfPhone.getText() : "";
             String address = tfAddress != null ? tfAddress.getText() : "";
-            String password = (tfPassword != null && !tfPassword.getText().isEmpty()) ? tfPassword.getText() : "123456";
-            String cccd = (tfCCCD != null && !tfCCCD.getText().isEmpty()) ? tfCCCD.getText() : "";
+            // K2: chỉ cập nhật mật khẩu khi người dùng nhập mật khẩu mới; để trống thì giữ nguyên mật khẩu trong DB
+            String enteredPassword = (tfPassword != null && tfPassword.getText() != null) ? tfPassword.getText().trim() : "";
+            String password = enteredPassword.isEmpty() ? null : enteredPassword;
+            String cccd;
+            if (tfCCCD != null) {
+                cccd = tfCCCD.getText() != null ? tfCCCD.getText().trim() : "";
+            } else {
+                cccd = (editingStaff != null && editingStaff.getCccd() != null) ? editingStaff.getCccd() : "";
+            }
 
             String rawRole = cbRole != null ? cbRole.getValue() : "Bác sĩ";
             if (rawRole == null) throw new IllegalArgumentException("Vui lòng chọn chức vụ!");
@@ -238,9 +253,9 @@ public class StaffDetailController {
             if (birthday == null) birthday = LocalDate.of(1990, 1, 1);
 
             String gender = (btnMale != null && btnMale.isSelected()) ? "Nam" : "Nữ";
-            double luong = 10000000;
+            double luong = (editingStaff != null && editingStaff.getLuong() > 0) ? editingStaff.getLuong() : 10000000;
             if (tfSalary != null && !tfSalary.getText().isEmpty()) {
-                try { luong = Double.parseDouble(tfSalary.getText()); } catch (Exception ignored) {}
+                try { luong = Double.parseDouble(tfSalary.getText().replaceAll("[^\\d.]", "")); } catch (Exception ignored) {}
             }
 
             StaffModel staff = new StaffModel(id, lastName, firstName, role, luong, birthday, gender, cccd, address, email, phone, password);

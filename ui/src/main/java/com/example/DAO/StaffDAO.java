@@ -29,7 +29,12 @@ public class StaffDAO {
             stmt.setString(9, staff.getAddress());
             stmt.setString(10, staff.getPhone());
             stmt.setString(11, staff.getEmail());
-            stmt.setString(12, PasswordUtil.hashIfNeeded(staff.getPassword()));
+            String rawPassword = staff.getPassword();
+            if (rawPassword == null || rawPassword.isBlank()) {
+                stmt.setNull(12, Types.VARCHAR);
+            } else {
+                stmt.setString(12, PasswordUtil.hashIfNeeded(rawPassword));
+            }
 
             return stmt.executeUpdate() > 0;
 
@@ -39,11 +44,18 @@ public class StaffDAO {
     }
 
     public static boolean updateStaff(StaffModel staff) {
-        String sql = """
-            UPDATE NhanVien
-            SET Ho = ?, Ten = ?, RoleID = ?, Luong = ?, NgaySinh = ?, GioiTinh = ?, CCCD = ?, DiaChi = ?, SDT = ?, Email = ?, MatKhau = ?
-            WHERE MaNhanVien = ?
-        """;
+        boolean updatePassword = staff.getPassword() != null && !staff.getPassword().isBlank();
+        String sql = updatePassword
+                ? """
+                    UPDATE NhanVien
+                    SET Ho = ?, Ten = ?, RoleID = ?, Luong = ?, NgaySinh = ?, GioiTinh = ?, CCCD = ?, DiaChi = ?, SDT = ?, Email = ?, MatKhau = ?
+                    WHERE MaNhanVien = ?
+                """
+                : """
+                    UPDATE NhanVien
+                    SET Ho = ?, Ten = ?, RoleID = ?, Luong = ?, NgaySinh = ?, GioiTinh = ?, CCCD = ?, DiaChi = ?, SDT = ?, Email = ?
+                    WHERE MaNhanVien = ?
+                """;
         try (Connection conn = DatabaseConnector.connect();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
@@ -51,19 +63,35 @@ public class StaffDAO {
             stmt.setString(2, staff.getFirstname());
             stmt.setString(3, staff.getRole());
             stmt.setDouble(4, staff.getLuong());
-            stmt.setDate(5, Date.valueOf(staff.getBirthday()));
+            stmt.setDate(5, staff.getBirthday() != null ? Date.valueOf(staff.getBirthday()) : null);
             stmt.setString(6, staff.getGender());
             stmt.setString(7, staff.getCccd());
             stmt.setString(8, staff.getAddress());
             stmt.setString(9, staff.getPhone());
             stmt.setString(10, staff.getEmail());
-            stmt.setString(11, PasswordUtil.hashIfNeeded(staff.getPassword()));
-            stmt.setString(12, staff.getId());
+            if (updatePassword) {
+                stmt.setString(11, PasswordUtil.hashIfNeeded(staff.getPassword()));
+                stmt.setString(12, staff.getId());
+            } else {
+                stmt.setString(11, staff.getId());
+            }
 
             return stmt.executeUpdate() > 0;
 
         } catch (SQLException e) {
             throw new RuntimeException(e); // Ném lại ngoại lệ
+        }
+    }
+
+    public static boolean updatePassword(String maNhanVien, String newPassword) {
+        String sql = "UPDATE NhanVien SET MatKhau = ? WHERE MaNhanVien = ?";
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, PasswordUtil.hashIfNeeded(newPassword));
+            stmt.setString(2, maNhanVien);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
         }
     }
 
@@ -104,7 +132,8 @@ public class StaffDAO {
         staff.setFirstname(rs.getString("Ten"));
         staff.setRole(rs.getString("RoleID"));
         staff.setLuong(rs.getDouble("Luong"));
-        staff.setBirthday(rs.getDate("NgaySinh").toLocalDate());
+        Date birthDate = rs.getDate("NgaySinh");
+        staff.setBirthday(birthDate != null ? birthDate.toLocalDate() : null);
         staff.setGender(rs.getString("GioiTinh"));
         staff.setCccd(rs.getString("CCCD"));
         staff.setAddress(rs.getString("DiaChi"));
