@@ -56,6 +56,7 @@ public class StaffDetailController {
                     generateStaffId(newValue);
                 }
             });
+            cbRole.setValue("Bác sĩ");
         }
 
         if (cbStatus != null) {
