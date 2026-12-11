@@ -19,7 +19,9 @@ public class OTPVerificationController {
 
         if (inputOTP.isEmpty()) {
             showAlert("Vui lòng nhập mã OTP.");
-        } else if (inputOTP.equals(EmailVerificationController.getCurrentOTP())) {
+        } else if (EmailVerificationController.isOTPExpired()) {
+            showAlert("Mã OTP đã hết hạn (quá 5 phút). Vui lòng yêu cầu gửi lại mã mới.");
+        } else if (EmailVerificationController.verifyOTP(inputOTP)) {
             openResetPassword();
             ((Stage) otpField.getScene().getWindow()).close();
         } else {

@@ -247,7 +247,7 @@ public class StaffDAO {
     }
 
     public static StaffModel findByEmailAndId(String email, String maNhanVien) {
-        String sql = "SELECT * FROM NhanVien WHERE Email = ? AND MaNhanVien = ?";
+        String sql = "SELECT * FROM NhanVien WHERE LOWER(TRIM(Email)) = LOWER(?) AND (MaNhanVien = ? OR LOWER(TRIM(TenDangNhap)) = LOWER(?))";
         Connection connection = DatabaseConnector.connect();
         if (connection == null) {
             return null;
@@ -255,17 +255,47 @@ public class StaffDAO {
         try (Connection conn = connection;
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
-            stmt.setString(1, email);
-            stmt.setString(2, maNhanVien);
+            stmt.setString(1, email == null ? "" : email.trim());
+            stmt.setString(2, maNhanVien == null ? "" : maNhanVien.trim());
+            stmt.setString(3, maNhanVien == null ? "" : maNhanVien.trim());
             ResultSet rs = stmt.executeQuery();
 
             if (rs.next()) {
-                return parseStaff(rs); // Hàm này bạn giữ nguyên
+                return parseStaff(rs);
             }
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
         return null;
+    }
+
+    public static String findUsernameByLoginAndEmail(String usernameOrId, String email) {
+        if (usernameOrId == null || usernameOrId.isBlank() || email == null || email.isBlank()) {
+            return null;
+        }
+        String sql = """
+                SELECT TenDangNhap
+                FROM NhanVien
+                WHERE LOWER(TRIM(Email)) = LOWER(?)
+                  AND (LOWER(TRIM(TenDangNhap)) = LOWER(?) OR MaNhanVien = ?)
+                  AND TenDangNhap IS NOT NULL
+                  AND TRIM(TenDangNhap) <> ''
+                """;
+        Connection connection = DatabaseConnector.connect();
+        if (connection == null) {
+            throw new RuntimeException("Không thể kết nối cơ sở dữ liệu.");
+        }
+        try (Connection conn = connection;
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, email.trim());
+            stmt.setString(2, usernameOrId.trim());
+            stmt.setString(3, usernameOrId.trim());
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getString("TenDangNhap") : null;
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public static boolean resetPasswordByUsername(String username, String newPassword) {

@@ -19,3 +19,4 @@ hs_err_pid*
 !.env.example
 application-local.properties
 database-local.properties
+email.properties

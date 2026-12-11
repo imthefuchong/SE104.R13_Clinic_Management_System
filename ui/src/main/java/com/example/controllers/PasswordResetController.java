@@ -108,8 +108,8 @@ public class PasswordResetController {
         }
 
         // Kiểm tra mật khẩu có độ dài tối thiểu
-        if (newPass.length() < 6) {
-            showAlert("Mật khẩu phải có ít nhất 6 ký tự.", Alert.AlertType.WARNING);
+        if (newPass.length() < 8) {
+            showAlert("Mật khẩu mới phải có ít nhất 8 ký tự.", Alert.AlertType.WARNING);
             return;
         }
 
@@ -119,17 +119,23 @@ public class PasswordResetController {
             return;
         }
 
-        // Lấy email từ controller xác thực
-        String email = EmailVerificationController.getCurrentEmail();
-        String id = EmailVerificationController.getCurrentID();
+        if (!EmailVerificationController.isOTPVerified()) {
+            showAlert("Phiên xác thực OTP đã hết hạn hoặc chưa hợp lệ. Vui lòng thực hiện lại.", Alert.AlertType.ERROR);
+            return;
+        }
 
-        if (email == null || email.isEmpty()) {
-            showAlert("Không tìm thấy thông tin email. Vui lòng thực hiện lại quá trình xác thực.", Alert.AlertType.ERROR);
+        // Lấy thông tin tài khoản từ controller xác thực
+        String email = EmailVerificationController.getCurrentEmail();
+        String username = EmailVerificationController.getCurrentID();
+
+        if (email == null || email.isEmpty() || username == null || username.isEmpty()) {
+            showAlert("Không tìm thấy thông tin tài khoản. Vui lòng thực hiện lại quá trình xác thực.", Alert.AlertType.ERROR);
             return;
         }
 
         try {
-            if (StaffDAO.resetPasswordByUsername(id, newPass)) {
+            if (StaffDAO.resetPasswordByUsername(username, newPass)) {
+                EmailVerificationController.clearSession();
                 showAlert("Đặt lại mật khẩu thành công!", Alert.AlertType.INFORMATION);
                 ((Stage) passwordField.getScene().getWindow()).close();
             } else {

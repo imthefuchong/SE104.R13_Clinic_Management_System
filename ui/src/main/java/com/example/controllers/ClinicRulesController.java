@@ -1,6 +1,8 @@
 package com.example.controllers;
 
 import com.example.DAO.QuiDinhDAO;
+import com.example.model.Role;
+import com.example.model.UserContext;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -85,6 +87,16 @@ public class ClinicRulesController {
                 }
         );
         tfSearch.textProperty().addListener((obs, oldValue, newValue) -> applyCatalogFilter());
+
+        if (!isAdmin()) {
+            spMaxPatients.setDisable(true);
+            spExamFee.setDisable(true);
+            lblParametersNote.setText("Chỉ Quản trị viên mới có quyền thay đổi quy định.");
+        }
+    }
+
+    private boolean isAdmin() {
+        return UserContext.getInstance().getRole() == Role.ADMIN;
     }
 
     private void configureFeeFormatter() {
@@ -213,40 +225,64 @@ public class ClinicRulesController {
 
     @FXML
     private void handleSaveParameters() {
-        try {
-            int enteredMax = spMaxPatients.getValueFactory().getConverter()
-                    .fromString(spMaxPatients.getEditor().getText());
-            int enteredFee = spExamFee.getValueFactory().getConverter()
-                    .fromString(spExamFee.getEditor().getText());
-            if (enteredMax < 1 || enteredMax > 10000 || enteredFee < 0 || enteredFee > 10000000) {
-                showAlert(Alert.AlertType.WARNING, "Giá trị quy định không hợp lệ.");
-                return;
-            }
-            spMaxPatients.getValueFactory().setValue(enteredMax);
-            spExamFee.getValueFactory().setValue(enteredFee);
-            int maxPatients = enteredMax;
-            int examFee = enteredFee;
-            if (demoParameters) {
-                lblParametersNote.setText("Đã cập nhật giá trị minh họa trong phiên hiện tại.");
-                showAlert(Alert.AlertType.INFORMATION, "Đã lưu giá trị minh họa.");
-                return;
-            }
-            boolean maxSaved = QuiDinhDAO.updateGiaTri(
-                    "MAX_PATIENT_PER_DAY", BigDecimal.valueOf(maxPatients)
-            );
-            boolean feeSaved = QuiDinhDAO.updateGiaTri(
-                    "DEFAULT_TIEN_KHAM", BigDecimal.valueOf(examFee)
-            );
-            if (!maxSaved || !feeSaved) {
-                showAlert(Alert.AlertType.ERROR,
-                        "Không lưu được đầy đủ quy định. Kiểm tra CSDL và các dòng quy định hiện có.");
-                return;
-            }
-            lblParametersNote.setText("Quy định mới áp dụng cho nghiệp vụ phát sinh sau khi lưu.");
-            showAlert(Alert.AlertType.INFORMATION, "Đã lưu quy định phòng mạch.");
-        } catch (RuntimeException exception) {
-            showAlert(Alert.AlertType.ERROR, "Giá trị phải là số nguyên hợp lệ.");
+        if (!isAdmin()) {
+            showAlert(Alert.AlertType.WARNING, "Chỉ Quản trị viên mới có quyền thay đổi quy định.");
+            return;
         }
+        String rawMax = spMaxPatients.getEditor().getText() == null ? "" : spMaxPatients.getEditor().getText().replace(",", "").trim();
+        String rawFee = spExamFee.getEditor().getText() == null ? "" : spExamFee.getEditor().getText().replace(",", "").trim();
+        int enteredMax;
+        int enteredFee;
+        try {
+            if (rawMax.isEmpty() || !rawMax.matches("-?\\d+")) {
+                showAlert(Alert.AlertType.WARNING, "Số bệnh nhân tối đa mỗi ngày phải là số nguyên hợp lệ.");
+                return;
+            }
+            enteredMax = Integer.parseInt(rawMax);
+        } catch (NumberFormatException e) {
+            showAlert(Alert.AlertType.WARNING, "Số bệnh nhân tối đa mỗi ngày phải là số nguyên hợp lệ.");
+            return;
+        }
+        if (enteredMax < 1 || enteredMax > 10000) {
+            showAlert(Alert.AlertType.WARNING, "Số bệnh nhân tối đa mỗi ngày phải lớn hơn 0 (từ 1 đến 10000).");
+            return;
+        }
+
+        try {
+            if (rawFee.isEmpty() || !rawFee.matches("-?\\d+")) {
+                showAlert(Alert.AlertType.WARNING, "Tiền khám phải là số nguyên hợp lệ.");
+                return;
+            }
+            enteredFee = Integer.parseInt(rawFee);
+        } catch (NumberFormatException e) {
+            showAlert(Alert.AlertType.WARNING, "Tiền khám phải là số nguyên hợp lệ.");
+            return;
+        }
+        if (enteredFee < 0 || enteredFee > 10000000) {
+            showAlert(Alert.AlertType.WARNING, "Tiền khám phải là số không âm (từ 0 đến 10,000,000).");
+            return;
+        }
+
+        spMaxPatients.getValueFactory().setValue(enteredMax);
+        spExamFee.getValueFactory().setValue(enteredFee);
+        if (demoParameters) {
+            lblParametersNote.setText("Đã cập nhật giá trị minh họa trong phiên hiện tại.");
+            showAlert(Alert.AlertType.INFORMATION, "Đã lưu giá trị minh họa.");
+            return;
+        }
+        boolean maxSaved = QuiDinhDAO.updateGiaTri(
+                "MAX_PATIENT_PER_DAY", BigDecimal.valueOf(enteredMax)
+        );
+        boolean feeSaved = QuiDinhDAO.updateGiaTri(
+                "DEFAULT_TIEN_KHAM", BigDecimal.valueOf(enteredFee)
+        );
+        if (!maxSaved || !feeSaved) {
+            showAlert(Alert.AlertType.ERROR,
+                    "Không lưu được đầy đủ quy định. Kiểm tra CSDL và các dòng quy định hiện có.");
+            return;
+        }
+        lblParametersNote.setText("Quy định mới áp dụng ngay cho nghiệp vụ phát sinh sau khi lưu.");
+        showAlert(Alert.AlertType.INFORMATION, "Đã lưu quy định phòng mạch.");
     }
 
     @FXML

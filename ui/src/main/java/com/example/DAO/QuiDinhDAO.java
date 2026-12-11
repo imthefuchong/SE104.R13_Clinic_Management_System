@@ -32,9 +32,12 @@ public class QuiDinhDAO {
         return null;
     }
 
-    // Cập nhật giá trị của một quy định
+    // Cập nhật (hoặc thêm mới nếu chưa tồn tại) giá trị của một quy định
     public static boolean updateGiaTri(String tenQuiDinh, BigDecimal newGiaTri) {
-        String sql = "UPDATE QuiDinh SET GiaTri = ? WHERE TenQuiDinh = ?";
+        String sql = """
+                INSERT INTO QuiDinh (TenQuiDinh, GiaTri) VALUES (?, ?)
+                ON CONFLICT (TenQuiDinh) DO UPDATE SET GiaTri = EXCLUDED.GiaTri
+                """;
 
         Connection connection = DatabaseConnector.connect();
         if (connection == null) {
@@ -43,8 +46,8 @@ public class QuiDinhDAO {
         try (Connection conn = connection;
              PreparedStatement stmt = conn.prepareStatement(sql)) {
 
-            stmt.setBigDecimal(1, newGiaTri);
-            stmt.setString(2, tenQuiDinh);
+            stmt.setString(1, tenQuiDinh);
+            stmt.setBigDecimal(2, newGiaTri);
             return stmt.executeUpdate() > 0;
 
         } catch (SQLException e) {
