@@ -1,6 +1,8 @@
 package com.example.controllers;
 
+import com.example.DAO.StaffDAO;
 import com.example.model.StaffModel;
+import com.example.model.UserContext;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
@@ -9,6 +11,7 @@ import javafx.util.StringConverter;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.regex.Pattern;
 
 public class StaffDetailController {
     @FXML private TextField tfId;
@@ -30,6 +33,11 @@ public class StaffDetailController {
     @FXML private Button btnRegister;
     @FXML private Button btnUpdate;
     @FXML private Button btnDelete;
+
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^[0-9]{10,11}$");
+    private static final Pattern CCCD_PATTERN = Pattern.compile("^[0-9]{9,12}$");
 
     private StaffDataChangeListener dataChangeListener;
     private boolean isEditMode = false;
@@ -232,9 +240,9 @@ public class StaffDetailController {
                 firstName = fullName;
             }
 
-            String email = tfEmail != null ? tfEmail.getText() : "";
-            String phone = tfPhone != null ? tfPhone.getText() : "";
-            String address = tfAddress != null ? tfAddress.getText() : "";
+            String email = tfEmail != null && tfEmail.getText() != null ? tfEmail.getText().trim() : "";
+            String phone = tfPhone != null && tfPhone.getText() != null ? tfPhone.getText().trim() : "";
+            String address = tfAddress != null && tfAddress.getText() != null ? tfAddress.getText().trim() : "";
             // K2: chỉ cập nhật mật khẩu khi người dùng nhập mật khẩu mới; để trống thì giữ nguyên mật khẩu trong DB
             String enteredPassword = (tfPassword != null && tfPassword.getText() != null) ? tfPassword.getText().trim() : "";
             String password = enteredPassword.isEmpty() ? null : enteredPassword;
@@ -245,17 +253,43 @@ public class StaffDetailController {
                 cccd = (editingStaff != null && editingStaff.getCccd() != null) ? editingStaff.getCccd() : "";
             }
 
+            // K3: kiểm tra dữ liệu nhập (SĐT, Email, CCCD, Ngày sinh, Lương)
+            if (phone.isEmpty() || !PHONE_PATTERN.matcher(phone).matches()) {
+                throw new IllegalArgumentException("Số điện thoại không hợp lệ (cần 10-11 chữ số).");
+            }
+            if (email.isEmpty() || !EMAIL_PATTERN.matcher(email).matches()) {
+                throw new IllegalArgumentException("Email không đúng định dạng.");
+            }
+            if (StaffDAO.existsEmail(email, isNew ? "" : id)) {
+                throw new IllegalArgumentException("Email \"" + email + "\" đã được sử dụng bởi nhân viên khác.");
+            }
+            if (!cccd.isEmpty() && !CCCD_PATTERN.matcher(cccd).matches()) {
+                throw new IllegalArgumentException("CCCD phải gồm 9 đến 12 chữ số.");
+            }
+
             String rawRole = cbRole != null ? cbRole.getValue() : "Bác sĩ";
             if (rawRole == null) throw new IllegalArgumentException("Vui lòng chọn chức vụ!");
             String role = mapRoleToDb(rawRole);
 
             LocalDate birthday = dpBirth != null ? dpBirth.getValue() : null;
-            if (birthday == null) birthday = LocalDate.of(1990, 1, 1);
+            if (birthday == null) {
+                throw new IllegalArgumentException("Vui lòng chọn ngày sinh.");
+            }
+            if (birthday.isAfter(LocalDate.now().minusYears(16))) {
+                throw new IllegalArgumentException("Ngày sinh không hợp lệ (nhân viên phải từ 16 tuổi trở lên).");
+            }
 
             String gender = (btnMale != null && btnMale.isSelected()) ? "Nam" : "Nữ";
             double luong = (editingStaff != null && editingStaff.getLuong() > 0) ? editingStaff.getLuong() : 10000000;
-            if (tfSalary != null && !tfSalary.getText().isEmpty()) {
-                try { luong = Double.parseDouble(tfSalary.getText().replaceAll("[^\\d.]", "")); } catch (Exception ignored) {}
+            if (tfSalary != null && tfSalary.getText() != null && !tfSalary.getText().trim().isEmpty()) {
+                try {
+                    luong = Double.parseDouble(tfSalary.getText().replaceAll("[,\\s]", ""));
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("Mức lương phải là số hợp lệ.");
+                }
+                if (luong < 0) {
+                    throw new IllegalArgumentException("Mức lương không được âm.");
+                }
             }
 
             StaffModel staff = new StaffModel(id, lastName, firstName, role, luong, birthday, gender, cccd, address, email, phone, password);
@@ -295,13 +329,25 @@ public class StaffDetailController {
             String id = tfId != null ? tfId.getText() : "";
             if (id.isEmpty()) return;
 
-            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "Bạn có chắc chắn muốn xóa/nghỉ việc nhân viên này?", ButtonType.YES, ButtonType.NO);
+            String currentUserId = UserContext.getInstance().getUserId();
+            if (currentUserId != null && currentUserId.equals(id)) {
+                showAlert("Không thể xóa", "Không thể xóa nhân viên đang đăng nhập hệ thống.", Alert.AlertType.WARNING);
+                return;
+            }
+
+            String refReason = StaffDAO.getReferenceReason(id);
+            if (refReason != null) {
+                showAlert("Không thể xóa nhân viên", refReason, Alert.AlertType.WARNING);
+                return;
+            }
+
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "Bạn có chắc chắn muốn xóa nhân viên này?", ButtonType.YES, ButtonType.NO);
             confirm.showAndWait();
             if (confirm.getResult() == ButtonType.YES) {
                 StaffModel staff = new StaffModel();
                 staff.setId(id);
                 staff.setStatus("Nghỉ việc");
-                boolean success = com.example.DAO.StaffDAO.deleteStaff(id);
+                boolean success = StaffDAO.deleteStaff(id);
                 if (success) {
                     showAlert("Thành công", "Đã xóa nhân viên!", Alert.AlertType.INFORMATION);
                     closeWindow();
@@ -310,6 +356,8 @@ public class StaffDetailController {
                     showAlert("Thất bại", "Xóa nhân viên thất bại!", Alert.AlertType.ERROR);
                 }
             }
+        } catch (IllegalStateException ex) {
+            showAlert("Không thể xóa nhân viên", ex.getMessage(), Alert.AlertType.WARNING);
         } catch (Exception ex) {
             showAlert("Lỗi", "Không thể xóa: " + ex.getMessage(), Alert.AlertType.ERROR);
         }

@@ -95,7 +95,61 @@ public class StaffDAO {
         }
     }
 
+    public static String getReferenceReason(String maNhanVien) {
+        String sql = """
+                SELECT
+                    (SELECT COUNT(*) FROM LichTruc WHERE MaBacSi = ?) AS shift_cnt,
+                    (SELECT COUNT(*) FROM HenKhamBenh WHERE MaBacSi = ?) AS appt_cnt,
+                    (SELECT COUNT(*) FROM PhieuKhamBenh WHERE MaBacSi = ?) AS report_cnt
+                """;
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, maNhanVien);
+            stmt.setString(2, maNhanVien);
+            stmt.setString(3, maNhanVien);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    List<String> refs = new ArrayList<>();
+                    int shifts = rs.getInt("shift_cnt");
+                    int appts = rs.getInt("appt_cnt");
+                    int reports = rs.getInt("report_cnt");
+                    if (shifts > 0) refs.add(shifts + " lịch trực");
+                    if (appts > 0) refs.add(appts + " lượt khám");
+                    if (reports > 0) refs.add(reports + " phiếu khám");
+                    if (!refs.isEmpty()) {
+                        return "Không thể xóa nhân viên vì đang có dữ liệu liên quan: "
+                                + String.join(", ", refs) + ".";
+                    }
+                }
+            }
+            return null;
+        } catch (SQLException e) {
+            throw new RuntimeException("Lỗi kiểm tra dữ liệu liên quan của nhân viên: " + e.getMessage(), e);
+        }
+    }
+
+    public static boolean existsEmail(String email, String excludeStaffId) {
+        if (email == null || email.isBlank()) {
+            return false;
+        }
+        String sql = "SELECT 1 FROM NhanVien WHERE LOWER(TRIM(Email)) = LOWER(?) AND MaNhanVien <> ?";
+        try (Connection conn = DatabaseConnector.connect();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, email.trim());
+            stmt.setString(2, excludeStaffId == null ? "" : excludeStaffId);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     public static boolean deleteStaff(String id) {
+        String refReason = getReferenceReason(id);
+        if (refReason != null) {
+            throw new IllegalStateException(refReason);
+        }
         String sql = "DELETE FROM NhanVien WHERE MaNhanVien = ?";
         try (Connection conn = DatabaseConnector.connect();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -104,7 +158,11 @@ public class StaffDAO {
             return stmt.executeUpdate() > 0;
 
         } catch (SQLException e) {
-            throw new RuntimeException(e); // Ném lại ngoại lệ
+            if ("23503".equals(e.getSQLState())) {
+                throw new IllegalStateException(
+                        "Không thể xóa nhân viên vì đang được tham chiếu trong lịch trực, lượt khám hoặc phiếu khám.");
+            }
+            throw new RuntimeException(e);
         }
     }
 
