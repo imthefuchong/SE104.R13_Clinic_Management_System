@@ -247,7 +247,7 @@ public class StaffController implements StaffDataChangeListener {
 
     private void updateTotalLabel(int count) {
         if (lblTotalStaffs != null) {
-            lblTotalStaffs.setText("Tổng Dữ liệu viên: " + count);
+            lblTotalStaffs.setText("Tổng số nhân viên: " + count);
         }
     }
 
@@ -255,9 +255,9 @@ public class StaffController implements StaffDataChangeListener {
         if (role == null) return "Bác sĩ";
         return switch (role) {
             case "DOCTOR" -> "Bác sĩ";
-            case "NURSE" -> "Điều dưỡng";
-            case "PHARMACIST" -> "Dược sĩ";
-            case "MANAGER", "ADMIN" -> "Quản lý";
+            case "NURSE" -> "Y tá";
+            case "MANAGER" -> "Quản lý";
+            case "ADMIN" -> "Quản trị viên";
             default -> role;
         };
     }

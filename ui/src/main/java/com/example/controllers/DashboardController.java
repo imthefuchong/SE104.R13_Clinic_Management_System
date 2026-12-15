@@ -1,5 +1,8 @@
 package com.example.controllers;
 
+import com.example.DAO.PatientReportDAO;
+import com.example.model.AppointmentRow;
+import com.example.service.AppointmentService;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
@@ -8,141 +11,84 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 
+import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 
 public class DashboardController {
 
-    @FXML
-    private DatePicker dpWorkingDate;
+    @FXML private DatePicker dpWorkingDate;
+    @FXML private Label lblReceived;
+    @FXML private Label lblWaiting;
+    @FXML private Label lblExamined;
+    @FXML private Label lblRevenueSummary;
 
-    @FXML
-    private Label lblReceived;
-
-    @FXML
-    private Label lblWaiting;
-
-    @FXML
-    private Label lblExamined;
-
-    @FXML
-    private TableView<DemoPatient> tblAppointments;
-
-    @FXML
-    private TableColumn<DemoPatient, String> colOrder;
-
-    @FXML
-    private TableColumn<DemoPatient, String> colPatientId;
-
-    @FXML
-    private TableColumn<DemoPatient, String> colFullName;
-
-    @FXML
-    private TableColumn<DemoPatient, String> colGender;
-
-    @FXML
-    private TableColumn<DemoPatient, String> colBirthYear;
-
-    @FXML
-    private TableColumn<DemoPatient, String> colAddress;
-
-    @FXML
-    private TableColumn<DemoPatient, String> colStatus;
+    @FXML private TableView<AppointmentRow> tblAppointments;
+    @FXML private TableColumn<AppointmentRow, String> colOrder;
+    @FXML private TableColumn<AppointmentRow, String> colPatientId;
+    @FXML private TableColumn<AppointmentRow, String> colFullName;
+    @FXML private TableColumn<AppointmentRow, String> colGender;
+    @FXML private TableColumn<AppointmentRow, String> colBirthYear;
+    @FXML private TableColumn<AppointmentRow, String> colAddress;
+    @FXML private TableColumn<AppointmentRow, String> colStatus;
 
     private Runnable openAppointmentList;
-
-    private final LocalDate demoDate = LocalDate.now();
-
-    private final List<DemoPatient> demoPatients = List.of(
-            new DemoPatient(
-                    "1", "BN000001", "Nguyễn Văn An",
-                    "Nam", "1995", "Quận 1, TP.HCM",
-                    "Đã khám"
-            ),
-            new DemoPatient(
-                    "2", "BN000002", "Trần Thị Bình",
-                    "Nữ", "2000", "Quận 3, TP.HCM",
-                    "Đã khám"
-            ),
-            new DemoPatient(
-                    "3", "BN000003", "Lê Minh Châu",
-                    "Nam", "1988", "TP. Thủ Đức",
-                    "Đang chờ"
-            ),
-            new DemoPatient(
-                    "4", "BN000004", "Phạm Ngọc Dung",
-                    "Nữ", "2002", "Quận 7, TP.HCM",
-                    "Đang chờ"
-            ),
-            new DemoPatient(
-                    "5", "BN000005", "Võ Hoàng Nam",
-                    "Nam", "1990", "Quận Bình Thạnh",
-                    "Đang chờ"
-            )
-    );
+    private final NumberFormat currencyFormat = NumberFormat.getIntegerInstance(Locale.US);
 
     @FXML
     private void initialize() {
         tblAppointments.setColumnResizePolicy(
                 TableView.CONSTRAINED_RESIZE_POLICY
         );
-        configureColumn(colOrder, DemoPatient::order);
-        configureColumn(colPatientId, DemoPatient::patientId);
-        configureColumn(colFullName, DemoPatient::fullName);
-        configureColumn(colGender, DemoPatient::gender);
-        configureColumn(colBirthYear, DemoPatient::birthYear);
-        configureColumn(colAddress, DemoPatient::address);
-        configureColumn(colStatus, DemoPatient::status);
+        configureColumn(colOrder, row -> String.valueOf(tblAppointments.getItems().indexOf(row) + 1));
+        configureColumn(colPatientId, row -> safe(row.maBenhNhan()));
+        configureColumn(colFullName, row -> safe(row.hoTen()));
+        configureColumn(colGender, row -> safe(row.gioiTinh()));
+        configureColumn(colBirthYear, row -> safe(row.namSinh()));
+        configureColumn(colAddress, row -> safe(row.diaChi()));
+        configureColumn(colStatus, AppointmentRow::status);
 
-        dpWorkingDate.setValue(demoDate);
-
+        dpWorkingDate.setValue(LocalDate.now());
         dpWorkingDate.valueProperty().addListener(
-                (observable, oldDate, newDate) ->
-                        refreshDemoData()
+                (observable, oldDate, newDate) -> refreshData()
         );
 
-        refreshDemoData();
+        refreshData();
     }
 
     private void configureColumn(
-            TableColumn<DemoPatient, String> column,
-            Function<DemoPatient, String> valueProvider
+            TableColumn<AppointmentRow, String> column,
+            Function<AppointmentRow, String> valueProvider
     ) {
         column.setCellValueFactory(cell ->
-                new ReadOnlyStringWrapper(
-                        valueProvider.apply(cell.getValue())
-                )
+                new ReadOnlyStringWrapper(valueProvider.apply(cell.getValue()))
         );
-
         column.setSortable(false);
     }
 
-    private void refreshDemoData() {
-        List<DemoPatient> rows =
-                demoDate.equals(dpWorkingDate.getValue())
-                        ? demoPatients
-                        : List.of();
+    public void refreshData() {
+        LocalDate workingDate = dpWorkingDate.getValue() != null ? dpWorkingDate.getValue() : LocalDate.now();
+        List<AppointmentRow> rows = AppointmentService.getDailyList(workingDate);
 
-        tblAppointments.setItems(
-                FXCollections.observableArrayList(rows)
-        );
+        tblAppointments.setItems(FXCollections.observableArrayList(rows));
 
         long waiting = rows.stream()
-                .filter(patient ->
-                        "Đang chờ".equals(patient.status())
-                )
+                .filter(row -> !row.daKham())
                 .count();
-
         long examined = rows.stream()
-                .filter(patient ->
-                        "Đã khám".equals(patient.status())
-                )
+                .filter(AppointmentRow::daKham)
                 .count();
 
         lblReceived.setText(String.valueOf(rows.size()));
         lblWaiting.setText(String.valueOf(waiting));
         lblExamined.setText(String.valueOf(examined));
+
+        if (lblRevenueSummary != null) {
+            double revenue = PatientReportDAO.getRevenueOnDate(workingDate);
+            lblRevenueSummary.setText("Doanh thu ngày: " + currencyFormat.format(Math.round(revenue)) + " VNĐ");
+        }
     }
 
     public void setOpenAppointmentList(Runnable action) {
@@ -161,17 +107,10 @@ public class DashboardController {
     }
 
     public void cleanup() {
-        // Bản demo không tạo tác vụ nền hoặc kết nối CSDL.
+        // Không có tác vụ nền cần hủy
     }
 
-    public record DemoPatient(
-            String order,
-            String patientId,
-            String fullName,
-            String gender,
-            String birthYear,
-            String address,
-            String status
-    ) {
+    private String safe(String value) {
+        return value == null ? "" : value;
     }
 }

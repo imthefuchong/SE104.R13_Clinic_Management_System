@@ -4,6 +4,7 @@ import com.example.DAO.StaffDAO;
 import com.example.model.Role;
 import com.example.model.StaffModel;
 import com.example.model.UserContext;
+import com.example.utils.PasswordUtil;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.fxml.FXML;
@@ -163,15 +164,17 @@ public class MyProfileController {
         // Bind visible password field with password field
         tfPasswordVisible.textProperty().bindBidirectional(tfPassword.textProperty());
 
-        // Monitor password changes
+        // Monitor password changes: ô mật khẩu mặc định để trống, chỉ đánh dấu đổi khi người dùng nhập mới
+        tfPassword.setPromptText("Để trống nếu không đổi mật khẩu");
         tfPassword.textProperty().addListener((observable, oldValue, newValue) -> {
-            if (!newValue.equals(originalPassword)) {
+            boolean hasNewPassword = newValue != null && !newValue.isEmpty();
+            if (hasNewPassword) {
                 if (!isPasswordChanged) {
                     isPasswordChanged = true;
                     showConfirmPasswordField();
                 }
             } else {
-                if (isPasswordChanged && newValue.equals(originalPassword)) {
+                if (isPasswordChanged) {
                     isPasswordChanged = false;
                     hideConfirmPasswordField();
                 }
@@ -336,7 +339,7 @@ public class MyProfileController {
         PasswordField pfOld = new PasswordField();
         pfOld.setPromptText("Nhập mật khẩu hiện tại");
         PasswordField pfNew = new PasswordField();
-        pfNew.setPromptText("Nhập mật khẩu mới (tối thiểu 6 ký tự)");
+        pfNew.setPromptText("Nhập mật khẩu mới (tối thiểu 8 ký tự)");
         PasswordField pfConfirm = new PasswordField();
         pfConfirm.setPromptText("Nhập lại mật khẩu mới");
 
@@ -359,8 +362,20 @@ public class MyProfileController {
                     showErrorAlert("Lỗi", "Vui lòng nhập mật khẩu hiện tại!");
                     return;
                 }
-                if (newPass == null || newPass.length() < 6) {
-                    showErrorAlert("Lỗi", "Mật khẩu mới phải có ít nhất 6 ký tự!");
+                if (currentStaff == null || currentStaff.getId() == null) {
+                    showErrorAlert("Lỗi", "Không xác định được tài khoản đang đăng nhập!");
+                    return;
+                }
+                String storedHash = currentStaff.getPassword();
+                String oldPassHashed = PasswordUtil.hash(oldPass);
+                boolean oldPassMatches = storedHash != null
+                        && (storedHash.equals(oldPassHashed) || storedHash.equals(oldPass));
+                if (!oldPassMatches) {
+                    showErrorAlert("Lỗi", "Mật khẩu hiện tại không đúng!");
+                    return;
+                }
+                if (newPass == null || newPass.length() < 8) {
+                    showErrorAlert("Lỗi", "Mật khẩu mới phải có ít nhất 8 ký tự!");
                     return;
                 }
                 if (!newPass.equals(confirmPass)) {
@@ -368,7 +383,22 @@ public class MyProfileController {
                     return;
                 }
 
-                showSuccessAlert("Thành công", "Đổi mật khẩu thành công!");
+                try {
+                    if (!StaffDAO.updatePassword(currentStaff.getId(), newPass)) {
+                        showErrorAlert("Lỗi", "Không thể cập nhật mật khẩu trong cơ sở dữ liệu!");
+                        return;
+                    }
+                    String newHash = PasswordUtil.hash(newPass);
+                    currentStaff.setPassword(newHash);
+                    originalPassword = newHash;
+                    tfPassword.setText("");
+                    tfConfirmPassword.setText("");
+                    isPasswordChanged = false;
+                    hideConfirmPasswordField();
+                    showSuccessAlert("Thành công", "Đổi mật khẩu thành công!");
+                } catch (Exception e) {
+                    showErrorAlert("Lỗi", "Có lỗi khi đổi mật khẩu: " + e.getMessage());
+                }
             }
         });
     }
@@ -402,15 +432,10 @@ public class MyProfileController {
             cbRole.getSelectionModel().selectFirst(); // Default selection if role not found
         }
 
-        // Load password from database
+        // Không hiển thị chuỗi mật khẩu đã băm ra ô nhập; để trống và chỉ cập nhật khi người dùng nhập mới
         String password = staff.getPassword();
-        if (password != null && !password.isEmpty()) {
-            tfPassword.setText(password);
-            originalPassword = password;
-        } else {
-            tfPassword.setText("");
-            originalPassword = "";
-        }
+        originalPassword = password != null ? password : "";
+        tfPassword.setText("");
 
         // Reset password change flag
         isPasswordChanged = false;
@@ -426,9 +451,12 @@ public class MyProfileController {
                 saveUserData();
                 showSuccessAlert("Cập nhật thành công!", "Thông tin cá nhân đã được lưu.");
 
-                // Update original password if changed
+                // Reset password inputs after saving
                 if (isPasswordChanged) {
-                    originalPassword = tfPassword.getText();
+                    originalPassword = PasswordUtil.hashIfNeeded(tfPassword.getText());
+                    currentStaff.setPassword(originalPassword);
+                    tfPassword.setText("");
+                    tfConfirmPassword.setText("");
                     isPasswordChanged = false;
                     hideConfirmPasswordField();
                 }
@@ -464,6 +492,9 @@ public class MyProfileController {
 
         // Only validate password confirmation if password was changed
         if (isPasswordChanged) {
+            if (tfPassword.getText().length() < 8) {
+                errors.append("- Mật khẩu mới phải có ít nhất 8 ký tự\n");
+            }
             if (tfConfirmPassword.getText().trim().isEmpty()) {
                 errors.append("- Xác nhận mật khẩu không được để trống\n");
             } else if (!tfPassword.getText().equals(tfConfirmPassword.getText())) {
@@ -548,7 +579,10 @@ public class MyProfileController {
         currentStaff.setId(tfId.getText());
         currentStaff.setLastname(tfLastName.getText());
         currentStaff.setFirstname(tfName.getText());
-        currentStaff.setRole(cbRole.getSelectionModel().getSelectedItem().toString());
+        Role selectedRole = cbRole.getSelectionModel().getSelectedItem();
+        if (selectedRole != null) {
+            currentStaff.setRole(selectedRole.name());
+        }
         currentStaff.setLuong(salary);
         currentStaff.setBirthday(dpBirth.getValue());
         currentStaff.setGender(gender);
@@ -557,26 +591,18 @@ public class MyProfileController {
         currentStaff.setEmail(tfEmail.getText());
         currentStaff.setPhone(tfPhone.getText());
 
-        // Only update password if it was changed
-        if (isPasswordChanged) {
+        // Chỉ gửi mật khẩu mới khi người dùng có nhập; để trống sẽ giữ nguyên mật khẩu hiện có trong DB
+        String existingHash = originalPassword;
+        if (isPasswordChanged && tfPassword.getText() != null && !tfPassword.getText().isEmpty()) {
             currentStaff.setPassword(tfPassword.getText());
+        } else {
+            currentStaff.setPassword(null);
         }
 
-        // Debug output
-        System.out.println("Saving user data:");
-        System.out.println("ID: " + currentStaff.getId());
-        System.out.println("Name: " + currentStaff.getLastname() + " " + currentStaff.getFirstname());
-        System.out.println("Gender: " + currentStaff.getGender());
-        System.out.println("Role: " + currentStaff.getRole());
-        System.out.println("CCCD: " + currentStaff.getCccd());
-        System.out.println("Phone: " + currentStaff.getPhone());
-        System.out.println("Email: " + currentStaff.getEmail());
-        System.out.println("Address: " + currentStaff.getAddress());
-        System.out.println("Birth Date: " + currentStaff.getBirthday());
-        System.out.println("Salary: " + currentStaff.getLuong());
-        System.out.println("Password changed: " + isPasswordChanged);
-
         StaffDAO.updateStaff(currentStaff);
+        if (!isPasswordChanged) {
+            currentStaff.setPassword(existingHash);
+        }
     }
 
     private void showSuccessAlert(String title, String message) {
