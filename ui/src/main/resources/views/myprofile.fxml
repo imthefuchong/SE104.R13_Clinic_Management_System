@@ -60,10 +60,8 @@
                 <Label text="Giới tính" style="-fx-font-size: 12px;" GridPane.columnIndex="2" GridPane.rowIndex="1" />
                 <HBox spacing="8" GridPane.columnIndex="3" GridPane.rowIndex="1">
                     <ToggleButton fx:id="btnMale" prefHeight="36" prefWidth="80" selected="true"
-                                  style="-fx-background-color: #DCEBFF; -fx-text-fill: #1D4ED8;"
                                   text="Nam" />
                     <ToggleButton fx:id="btnFemale" prefHeight="36" prefWidth="80"
-                                  style="-fx-background-color: #FFFFFF; -fx-border-color: #CBD5E1;"
                                   text="Nữ" />
                 </HBox>
 

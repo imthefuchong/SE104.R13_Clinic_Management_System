@@ -40,6 +40,8 @@ public class ScheduleController {
 
     private List<DutyShiftModel> allStaff;
     private boolean isUserSelectingRole = false;
+    /** true khi chuong trinh tu dong dien Ho ten/Vai tro sau khi chon Ma NV: bo qua listener loc theo vai tro. */
+    private boolean syncingFields = false;
     private List<StaffModel> allStaffList; // Danh sách tất cả nhân viên
     private CalendarView calendarView;
     private CalendarSource calendarSource;
@@ -212,22 +214,21 @@ public class ScheduleController {
                 // Tìm nhân viên theo mã
                 StaffModel selectedStaff = findStaffByCode(newValue);
                 if (selectedStaff != null) {
-                    // Cập nhật nameField - tên đầy đủ
-                    String fullName = selectedStaff.getLastname() + " " + selectedStaff.getFirstname();
-                    nameField.setValue(fullName);
-
-                    // Cập nhật roleField
+                    syncingFields = true;
                     try {
-                        // Chuyển đổi role từ String sang Role enum
-                        Role role = convertStringToRole(selectedStaff.getRole());
-                        if (role != null) {
-                            roleField.setValue(role.toVietnamese());
-                        } else {
+                        // Cập nhật nameField - tên đầy đủ
+                        String fullName = selectedStaff.getLastname() + " " + selectedStaff.getFirstname();
+                        nameField.setValue(fullName);
+
+                        // Cập nhật roleField (không được kích hoạt lọc lại danh sách mã NV)
+                        try {
+                            Role role = convertStringToRole(selectedStaff.getRole());
+                            roleField.setValue(role != null ? role.toVietnamese() : "");
+                        } catch (Exception e) {
                             roleField.setValue("");
                         }
-                    } catch (Exception e) {
-                        // Nếu không có vai trò hoặc lỗi, để trống
-                        roleField.setValue("");
+                    } finally {
+                        syncingFields = false;
                     }
                 }
             }
@@ -262,9 +263,11 @@ public class ScheduleController {
 
     private void setupRoleFieldListener() {
         roleField.setOnShowing(event -> isUserSelectingRole = true);
+        // Dong dropdown ma khong doi gia tri thi phai tat co, tranh lan sang lan chon sau
+        roleField.setOnHidden(event -> isUserSelectingRole = false);
 
         roleField.getSelectionModel().selectedItemProperty().addListener((obs, oldValue, newValue) -> {
-            if (!isUserSelectingRole) return;
+            if (syncingFields || !isUserSelectingRole) return;
 
             Platform.runLater(() -> {
                 // Reset flag trước, tránh lặp
@@ -392,10 +395,15 @@ public class ScheduleController {
 
         showStatus("Thêm lịch trực thành công.", false);
 
-        // Reset form
-        codeField.setValue(null);
-        nameField.setValue(null);
-        roleField.setValue(null);
+        // Reset form (khong de listener loc lai danh sach)
+        syncingFields = true;
+        try {
+            codeField.setValue(null);
+            nameField.setValue(null);
+            roleField.setValue(null);
+        } finally {
+            syncingFields = false;
+        }
 
         calendarView.refreshData();
     }

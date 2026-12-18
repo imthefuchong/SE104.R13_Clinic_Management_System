@@ -9,6 +9,9 @@ import java.time.LocalDate;
  * Cac ham tra ve null neu hop le / thanh cong, nguoc lai tra ve thong bao loi.
  */
 public final class MedicineService {
+    /** QĐ2: chi co 2 don vi tinh thuoc. */
+    public static final java.util.List<String> ALLOWED_UNITS = java.util.List.of("Viên", "Chai");
+
     public static final String STATUS_ACTIVE = "Đang sử dụng";
     public static final String STATUS_STOPPED = "Ngưng sử dụng";
 
@@ -44,6 +47,8 @@ public final class MedicineService {
 
         if (donVi == null || donVi.isBlank()) {
             errors.append("Vui lòng chọn đơn vị tính.\n");
+        } else if (!ALLOWED_UNITS.contains(donVi.trim())) {
+            errors.append("Đơn vị tính chỉ gồm: Viên hoặc Chai (QĐ2).\n");
         }
 
         if (hanSuDung == null) {

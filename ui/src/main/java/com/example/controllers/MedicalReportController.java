@@ -14,6 +14,9 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
+import javafx.event.ActionEvent;
+import javafx.geometry.Insets;
+import javafx.scene.layout.GridPane;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import java.io.File;
@@ -54,6 +57,7 @@ public class MedicalReportController implements MedicineDataChangeListener {
     @FXML private TableColumn<MedicineModel, Integer> colSoLuong;
     @FXML private TableColumn<MedicineModel, String> colGhiChu;
     @FXML private Button btnThemThuoc, btnLuuPhieu, btnInPhieu, btnXuatPdf, btnThanhToan;
+    @FXML private Button btnSuaThuoc, btnXoaThuoc;
 
     private final ObservableList<MedicineModel> danhSachThuoc = FXCollections.observableArrayList();
     private final DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -220,10 +224,144 @@ public class MedicalReportController implements MedicineDataChangeListener {
                     .when(row.emptyProperty()).then((ContextMenu) null).otherwise(menu));
             return row;
         });
+        tableThuocHoaDon.getSelectionModel().selectedItemProperty()
+                .addListener((obs, oldItem, newItem) -> updateMedicineButtons());
+        tableThuocHoaDon.setOnMouseClicked(event -> {
+            if (event.getClickCount() == 2
+                    && tableThuocHoaDon.getSelectionModel().getSelectedItem() != null) {
+                handleEditMedicine();
+            }
+        });
         tableThuocHoaDon.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.DELETE || event.getCode() == KeyCode.BACK_SPACE) {
                 removeMedicine(tableThuocHoaDon.getSelectionModel().getSelectedItem());
             }
+        });
+    }
+
+    /** Nut Sua/Xem/Xoa chi dung duoc khi da chon mot dong thuoc trong don. */
+    private void updateMedicineButtons() {
+        boolean hasSelection = tableThuocHoaDon.getSelectionModel().getSelectedItem() != null;
+        btnSuaThuoc.setDisable(!hasSelection);
+        btnXoaThuoc.setDisable(!hasSelection);
+    }
+
+    /** Xoa thuoc da chon khoi don (sau khi xac nhan). */
+    @FXML
+    private void handleDeleteMedicine() {
+        MedicineModel selected = tableThuocHoaDon.getSelectionModel().getSelectedItem();
+        if (selected == null || !editable) {
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Xóa thuốc \"" + selected.getTenThuoc() + "\" khỏi đơn thuốc?");
+        confirm.setHeaderText(null);
+        confirm.setTitle("Xác nhận xóa");
+        confirm.showAndWait().ifPresent(result -> {
+            if (result == ButtonType.OK) {
+                removeMedicine(selected);
+            }
+        });
+    }
+
+    /**
+     * Xem chi tiet mot thuoc trong don; neu phieu con duoc phep sua thi cho doi so luong va huong dan dung.
+     * So luong toi da = ton kho + phan da luu trong don cu - phan cac dong khac dang ke.
+     */
+    @FXML
+    private void handleEditMedicine() {
+        MedicineModel selected = tableThuocHoaDon.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            showAlert("Thông báo", "Vui lòng chọn một thuốc trong đơn.", Alert.AlertType.INFORMATION);
+            return;
+        }
+        int index = danhSachThuoc.indexOf(selected);
+        int max = Math.max(selected.getSoLuong(), availableToAdd(selected.getMaThuoc()) + selected.getSoLuong());
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle(editable ? "Sửa thuốc trong đơn" : "Chi tiết thuốc trong đơn");
+        if (tableThuocHoaDon.getScene() != null) {
+            dialog.initOwner(tableThuocHoaDon.getScene().getWindow());
+        }
+
+        String unit = selected.getDonVi() == null ? "" : selected.getDonVi();
+        Spinner<Integer> spQuantity = new Spinner<>(1, Math.max(1, max), selected.getSoLuong());
+        spQuantity.setEditable(true);
+        spQuantity.setDisable(!editable);
+        ComboBox<String> cbGuide = new ComboBox<>();
+        cbGuide.setEditable(true);
+        cbGuide.setMaxWidth(Double.MAX_VALUE);
+        cbGuide.getItems().addAll("Uống sau ăn", "Uống trước ăn", "Uống 1-2 viên khi đau, tối đa 6 viên/ngày");
+        String guide = selected.getHuongDanSuDung() == null ? "" : selected.getHuongDanSuDung();
+        if (!guide.isBlank() && !cbGuide.getItems().contains(guide)) {
+            cbGuide.getItems().add(0, guide);
+        }
+        cbGuide.setValue(guide);
+        cbGuide.setDisable(!editable);
+        Label lblTotal = new Label();
+        Label lblError = new Label();
+        lblError.setStyle("-fx-text-fill: #DC2626;");
+        Runnable refreshTotal = () -> {
+            try {
+                int qty = Integer.parseInt(spQuantity.getEditor().getText().trim());
+                lblTotal.setText(String.format("%,.0f đ", qty * selected.getGiaTien()));
+            } catch (NumberFormatException ex) {
+                lblTotal.setText("-");
+            }
+        };
+        spQuantity.getEditor().textProperty().addListener((obs, oldText, newText) -> refreshTotal.run());
+        refreshTotal.run();
+
+        GridPane grid = new GridPane();
+        grid.setHgap(12);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(16));
+        int row = 0;
+        grid.addRow(row++, new Label("Tên thuốc:"), new Label(selected.getTenThuoc()));
+        grid.addRow(row++, new Label("Đơn vị:"), new Label(unit));
+        grid.addRow(row++, new Label("Đơn giá:"), new Label(String.format("%,.0f đ", selected.getGiaTien())));
+        grid.addRow(row++, new Label("Có thể kê tối đa:"), new Label(max + " " + unit));
+        grid.addRow(row++, new Label("Số lượng:"), spQuantity);
+        grid.addRow(row++, new Label("Thành tiền:"), lblTotal);
+        grid.addRow(row++, new Label("Hướng dẫn sử dụng:"), cbGuide);
+        grid.add(lblError, 0, row, 2, 1);
+        dialog.getDialogPane().setContent(grid);
+
+        if (editable) {
+            dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+            ((Button) dialog.getDialogPane().lookupButton(ButtonType.OK)).setText("Lưu thay đổi");
+            ((Button) dialog.getDialogPane().lookupButton(ButtonType.CANCEL)).setText("Hủy");
+            dialog.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(ActionEvent.ACTION, event -> {
+                int qty;
+                try {
+                    qty = Integer.parseInt(spQuantity.getEditor().getText().trim());
+                } catch (NumberFormatException ex) {
+                    lblError.setText("Số lượng phải là số nguyên.");
+                    event.consume();
+                    return;
+                }
+                if (qty <= 0) {
+                    lblError.setText("Số lượng phải lớn hơn 0.");
+                    event.consume();
+                } else if (qty > max) {
+                    lblError.setText("Vượt quá số lượng có thể kê (tối đa " + max + " " + unit + ").");
+                    event.consume();
+                }
+            });
+        } else {
+            dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        }
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result != ButtonType.OK || !editable || index < 0) {
+                return;
+            }
+            int qty = Integer.parseInt(spQuantity.getEditor().getText().trim());
+            String newGuide = cbGuide.getEditor().getText() == null ? "" : cbGuide.getEditor().getText().trim();
+            danhSachThuoc.set(index, new MedicineModel(selected.getMaThuoc(), selected.getTenThuoc(),
+                    selected.getCongDung(), qty, selected.getGiaTien(), selected.getDonVi(), newGuide));
+            tableThuocHoaDon.getSelectionModel().select(index);
+            updateTongTien();
         });
     }
 
@@ -301,6 +439,9 @@ public class MedicalReportController implements MedicineDataChangeListener {
 
         setShown(btnLuuPhieu, editable);
         setShown(btnThemThuoc, editable);
+        setShown(btnXoaThuoc, editable);
+        btnSuaThuoc.setText(editable ? "✏ Sửa thuốc" : "🔍 Xem chi tiết");
+        updateMedicineButtons();
         tfLyDoKham.setEditable(editable);
         cbLoaiBenhDuDoan.setDisable(!editable);
         cbChanDoan.setDisable(!editable);

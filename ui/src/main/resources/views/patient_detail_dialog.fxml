@@ -46,8 +46,8 @@
 
         <Label text="Giới tính:" GridPane.columnIndex="2" GridPane.rowIndex="1" />
         <HBox spacing="10.0" GridPane.columnIndex="3" GridPane.rowIndex="1">
-            <ToggleButton fx:id="btnMale" prefWidth="75.0" styleClass="btn-secondary" text="Nam" />
-            <ToggleButton fx:id="btnFemale" prefWidth="75.0" styleClass="btn-secondary" text="Nữ" />
+            <ToggleButton fx:id="btnMale" prefWidth="75.0" text="Nam" />
+            <ToggleButton fx:id="btnFemale" prefWidth="75.0" text="Nữ" />
         </HBox>
 
         <!-- Hàng 2: Số điện thoại & Nút Lưu -->

@@ -7,6 +7,7 @@ import com.example.model.MedicalReportModel;
 import com.example.model.PatientModel;
 import com.example.service.AppointmentService;
 import com.example.service.PatientService;
+import com.example.utils.GenderToggleHelper;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -80,9 +81,7 @@ public class PatientDetailDialogController {
     @FXML
     public void initialize() {
         // code của toggle button
-        ToggleGroup genderGroup = new ToggleGroup();
-        btnMale.setToggleGroup(genderGroup);
-        btnFemale.setToggleGroup(genderGroup);
+        GenderToggleHelper.setup(btnMale, btnFemale);
 
         btnMale.setSelected(true);
         
@@ -252,7 +251,7 @@ public class PatientDetailDialogController {
             String soDienThoai = tfPhone.getText().trim();
             String diaChi = tfAddress.getText() == null ? "" : tfAddress.getText().trim();
             LocalDate ngaySinh = dpBirth.getValue();
-            String gioiTinh = btnMale.isSelected() ? "Nam" : "Nữ";
+            String gioiTinh = GenderToggleHelper.getGender(btnMale, btnFemale);
 
             // Tạo bản sao để nếu lưu thất bại thì dữ liệu trên bảng không bị đổi
             String maBenhNhan = newPatientMode ? tfId.getText() : currentPatient.getMaBenhNhan();
@@ -291,7 +290,7 @@ public class PatientDetailDialogController {
     }
 
     private boolean validateInput() {
-        String gioiTinh = btnMale.isSelected() ? "Nam" : (btnFemale.isSelected() ? "Nữ" : null);
+        String gioiTinh = GenderToggleHelper.getGender(btnMale, btnFemale);
         String error = PatientService.validate(tfName.getText(), tfPhone.getText(),
                 dpBirth.getValue(), gioiTinh, tfAddress.getText());
         if (error != null) {

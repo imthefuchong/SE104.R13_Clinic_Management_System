@@ -1,5 +1,6 @@
 package com.example.controllers;
 
+import com.example.utils.GenderToggleHelper;
 import com.example.DAO.StaffDAO;
 import com.example.model.StaffModel;
 import com.example.model.UserContext;
@@ -65,9 +66,7 @@ public class StaffDetailController {
         }
 
         if (btnMale != null && btnFemale != null) {
-            ToggleGroup genderGroup = new ToggleGroup();
-            btnMale.setToggleGroup(genderGroup);
-            btnFemale.setToggleGroup(genderGroup);
+            GenderToggleHelper.setup(btnMale, btnFemale);
             btnMale.setSelected(true);
         }
 
@@ -104,26 +103,16 @@ public class StaffDetailController {
         }
     }
 
+    /** Ma nhan vien luon co dang NV0001, NV0002,... bat ke chuc vu (khop voi du lieu mau va bao cao). */
+    private static final String STAFF_ID_PREFIX = "NV";
+
     private void generateStaffId(String roleName) {
         try {
-            String prefix = getRolePrefix(roleName);
-            int nextNumber = com.example.DAO.StaffDAO.getNextIdNumber(prefix);
-            String newId = prefix + String.format("%03d", nextNumber);
-            tfId.setText(newId);
+            int nextNumber = com.example.DAO.StaffDAO.getNextIdNumber(STAFF_ID_PREFIX);
+            tfId.setText(STAFF_ID_PREFIX + String.format("%04d", nextNumber));
         } catch (Exception ex) {
-            tfId.setText("NV001");
+            tfId.setText(STAFF_ID_PREFIX + "0001");
         }
-    }
-
-    private String getRolePrefix(String role) {
-        if (role == null) return "NV";
-        return switch (role) {
-            case "Bác sĩ", "DOCTOR" -> "BS";
-            case "Y tá", "Điều dưỡng", "NURSE" -> "YT";
-            case "Quản lý", "MANAGER" -> "QL";
-            case "Quản trị viên", "ADMIN" -> "AD";
-            default -> "NV";
-        };
     }
 
     private String mapRoleToDb(String vnRole) {
@@ -280,7 +269,10 @@ public class StaffDetailController {
                 throw new IllegalArgumentException("Ngày sinh không hợp lệ (nhân viên phải từ 16 tuổi trở lên).");
             }
 
-            String gender = (btnMale != null && btnMale.isSelected()) ? "Nam" : "Nữ";
+            String gender = (btnMale != null && btnFemale != null) ? GenderToggleHelper.getGender(btnMale, btnFemale) : "Nam";
+            if (gender == null) {
+                throw new IllegalArgumentException("Vui lòng chọn giới tính.");
+            }
             double luong = (editingStaff != null && editingStaff.getLuong() > 0) ? editingStaff.getLuong() : 10000000;
             if (tfSalary != null && tfSalary.getText() != null && !tfSalary.getText().trim().isEmpty()) {
                 try {

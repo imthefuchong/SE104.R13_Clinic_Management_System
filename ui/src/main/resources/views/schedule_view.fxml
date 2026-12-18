@@ -52,14 +52,14 @@
 
         <!-- Hàng 0: Mã NV + Tên -->
         <Label text="Mã NV:" GridPane.columnIndex="0" GridPane.rowIndex="0" />
-        <ComboBox fx:id="codeField" editable="true" maxWidth="Infinity" promptText="Nhập mã nhân viên" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+        <ComboBox fx:id="codeField" editable="false" minWidth="170.0" prefWidth="200.0" maxWidth="Infinity" promptText="Chọn mã nhân viên" GridPane.columnIndex="1" GridPane.rowIndex="0" />
 
         <Label text="Họ tên:" GridPane.columnIndex="2" GridPane.rowIndex="0" />
-        <ComboBox fx:id="nameField" editable="true" maxWidth="Infinity" promptText="Nhập tên nhân viên" GridPane.columnIndex="3" GridPane.rowIndex="0" />
+        <ComboBox fx:id="nameField" editable="false" minWidth="200.0" prefWidth="240.0" maxWidth="Infinity" promptText="Họ tên (tự điền)" GridPane.columnIndex="3" GridPane.rowIndex="0" />
 
         <!-- Hàng 1: Vai trò + Nút thêm -->
         <Label text="Vai trò:" GridPane.columnIndex="0" GridPane.rowIndex="1" />
-        <ComboBox fx:id="roleField" editable="false" maxWidth="Infinity" promptText="Chọn vai trò" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+        <ComboBox fx:id="roleField" editable="false" minWidth="170.0" prefWidth="200.0" maxWidth="Infinity" promptText="Chọn vai trò" GridPane.columnIndex="1" GridPane.rowIndex="1" />
 
         <Button maxWidth="Infinity" onAction="#handleAddShift" styleClass="btn-primary" text="➕ Thêm lịch trực" GridPane.columnIndex="3" GridPane.rowIndex="1" />
     </GridPane>
