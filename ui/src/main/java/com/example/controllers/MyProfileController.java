@@ -1,5 +1,6 @@
 package com.example.controllers;
 
+import com.example.utils.GenderToggleHelper;
 import com.example.DAO.StaffDAO;
 import com.example.model.Role;
 import com.example.model.StaffModel;
@@ -105,9 +106,7 @@ public class MyProfileController {
     }
 
     private void setupGenderToggleGroup() {
-        genderGroup = new ToggleGroup();
-        btnMale.setToggleGroup(genderGroup);
-        btnFemale.setToggleGroup(genderGroup);
+        genderGroup = GenderToggleHelper.setup(btnMale, btnFemale);
 
         // Set default selection
         btnMale.setSelected(true);

@@ -51,10 +51,8 @@
         <Label style="-fx-font-size: 13.5px; -fx-text-fill: #1E293B;" text="Giới tính" GridPane.columnIndex="2" GridPane.rowIndex="1" />
         <HBox spacing="14.0" alignment="CENTER_LEFT" GridPane.columnIndex="3" GridPane.rowIndex="1">
             <ToggleButton fx:id="btnMale" prefHeight="38.0" prefWidth="85.0"
-                          style="-fx-background-color: #00B0FF; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6; -fx-cursor: hand;"
                           text="Nam" />
             <ToggleButton fx:id="btnFemale" prefHeight="38.0" prefWidth="85.0"
-                          style="-fx-background-color: #FFFFFF; -fx-border-color: #F48FB1; -fx-border-radius: 6; -fx-background-radius: 6; -fx-text-fill: #1E293B; -fx-font-weight: bold; -fx-cursor: hand;"
                           text="Nữ" />
         </HBox>
 

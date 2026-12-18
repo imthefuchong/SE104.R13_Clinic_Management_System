@@ -45,7 +45,7 @@ public class MedicineDetailController {
         tfId.setStyle("-fx-background-color: #f0f0f0;");
         int nextIdNumber = MedicineDAO.getNextIdNumber("T");
         tfId.setText(String.format("T%04d", nextIdNumber)); // VD: T0004 (cùng định dạng dữ liệu mẫu)
-        cbUnit.getItems().addAll("Viên", "Vỉ", "Gói", "Ống", "Chai", "Lọ", "Tuýp", "ml", "mg", "g", "mcg", "IU");
+        cbUnit.getItems().addAll(com.example.service.MedicineService.ALLOWED_UNITS);
         cbUnit.setEditable(true);
         cbStatus.getItems().setAll(MedicineService.STATUS_ACTIVE, MedicineService.STATUS_STOPPED);
         cbStatus.setValue(MedicineService.STATUS_ACTIVE);
